@@ -1,0 +1,974 @@
+% =====================================================================
+% Progetto SAND - Interazioni farmacocinetiche tra farmaci
+% Presentazione in Beamer, tema metropolis. Compilare con XeLaTeX
+% (due passaggi) per avere il carattere Fira Sans del tema; su Overleaf:
+% Menu -> Compiler -> XeLaTeX. Con pdflatex compila lo stesso, ma con
+% il carattere standard.
+% Le figure sono nella cartella figure/ e vengono dagli script R.
+% =====================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+\fi
+\IfFileExists{italian.ldf}{\usepackage[italian]{babel}}{}
+\usetheme[numbering=fraction, progressbar=frametitle]{metropolis}
+\usepackage{appendixnumberbeamer}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{colortbl}
+\usepackage{adjustbox}
+\usepackage{tcolorbox}
+
+% ---------------------------------------------------------------- colori
+% palette di metropolis: mDarkTeal (testo e titoli), mLightBrown (avvisi)
+\colorlet{accent}{mDarkTeal}
+\colorlet{accentsoft}{mDarkTeal!7}
+\colorlet{muted}{mDarkTeal!70}
+\colorlet{warn}{mLightBrown}
+\colorlet{warnsoft}{mLightBrown!10}
+% gruppi ATC, come nelle figure
+\definecolor{gJ}{HTML}{C0392B}
+\definecolor{gC}{HTML}{2471A3}
+\definecolor{gL}{HTML}{7D3C98}
+\definecolor{gN}{HTML}{D68910}
+\definecolor{gA}{HTML}{7F8C8D}
+
+% ---------------------------------------------------------------- riquadri
+\newtcolorbox{nota}{colback=accentsoft, colframe=mDarkTeal, boxrule=0pt,
+  leftrule=2pt, arc=0pt, left=4pt, right=4pt, top=3pt, bottom=3pt,
+  before upper=\raggedright}
+
+% tabelle che si restringono solo se sono piu' larghe della colonna;
+% con XeLaTeX le cifre hanno tutte la stessa larghezza
+\newcommand{\cifretab}{\ifPDFTeX\else\addfontfeatures{Numbers={Monospaced,Lining}}\fi}
+\newenvironment{tab}{\footnotesize\cifretab\renewcommand{\arraystretch}{0.92}\begin{adjustbox}{max width=\linewidth}}{\end{adjustbox}}
+
+% ---------------------------------------------------------------- comandi
+\newcommand{\pall}[1]{\textcolor{#1}{$\bullet$}}
+\newcommand{\piccolo}[1]{\par{\scriptsize\color{muted}#1\par}}
+\newcommand{\titoletto}[1]{{\small\bfseries\color{accent}#1\par}\smallskip}
+\newcommand{\cifra}[3]{%
+  \begin{minipage}[t]{#1}\raggedright
+    {\color{mLightBrown}\rule{\linewidth}{1pt}}\\[1pt]
+    {\large\bfseries #2}\\[1pt]
+    {\scriptsize\color{muted}#3\par}
+  \end{minipage}}
+
+\title{Interazioni farmacocinetiche tra farmaci: un'analisi di rete}
+\subtitle{Chi altera l'esposizione a chi: 86 farmaci e 444 interazioni dalle schede tecniche FDA}
+\author{Leonardo Michi}
+\institute{Statistical Analysis of Network Data \\ Laurea magistrale in Statistics and Data Science, Università di Firenze}
+\date{Novembre 2026}
+
+\begin{document}
+
+% =====================================================================
+\maketitle
+
+% =====================================================================
+\section{I dati e la rete}
+
+\begin{frame}{PK-DDI DB: le interazioni sono già misurate e orientate}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.44\textwidth}
+\footnotesize
+\textbf{Fonte.} Jang et al.\ (2022), \emph{npj Digital Medicine} 5:88: gli studi clinici di interazione delle schede tecniche FDA (DailyMed).
+
+\smallskip
+\textbf{Ogni riga è uno studio}: farmaco \textbf{perpetratore}, farmaco \textbf{vittima} e rapporto tra l'AUC della vittima con e senza il perpetratore. La direzione è nei dati.
+
+\smallskip
+\begin{nota}\footnotesize
+\textbf{Arco $i \to j$} se il rapporto di AUC è $\geq 1.25$ (il perpetratore aumenta l'esposizione: inibizione) oppure $\leq 0.80$ (la riduce: induzione). Sono i limiti di ``nessun effetto'' della guida FDA sugli studi di interazione.
+\end{nota}
+\end{column}
+\begin{column}{0.53\textwidth}
+\titoletto{Esempi dal PK-DDI DB}
+\begin{tab}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Perpetratore & Vittima & AUC con/senza & Arco? \\
+\midrule
+Ketoconazolo & Midazolam & 15.09 & sì, aumento forte \\
+Fluconazolo & Midazolam & 3.58 & sì, aumento moderato \\
+Rifampicina & Midazolam & 0.04 & sì, riduzione forte \\
+Ciclosporina & Rosuvastatina & 7.10 & sì, aumento forte \\
+Atazanavir & Claritromicina & 1.94 & sì (e viceversa: 1.28) \\
+Verapamil & Digossina & 1.24 & no: effetto non rilevante \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\piccolo{Intensità secondo le classi FDA: debole (1.25--2 volte), moderata (2--5), forte ($\geq 5$); per le riduzioni lo stesso sull'inverso del rapporto. Attributi dei nodi: nome del farmaco (vocabolario aperto di DrugBank) e classe ATC dell'OMS.}
+\end{column}
+\end{columns}
+
+\medskip
+{\footnotesize Ogni arco è quindi un effetto \textbf{misurato} con un verso \textbf{causale} (chi altera chi): reciprocità, cicli e gerarchie hanno un significato farmacologico preciso. Ma la rete contiene solo ciò che è stato studiato e riportato nelle schede tecniche.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Dalla banca dati a una rete di 86 farmaci}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.44\textwidth}
+\begin{tab}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Passo & Righe/archi & Farmaci \\
+\midrule
+Studi nel PK-DDI DB & 4277 & \\
+Solo farmaci singoli & 3796 & \\
+Coppie ordinate distinte & 3787 & 741 \\
+Interazioni rilevanti & 1226 & 476 \\
+\rowcolor{accentsoft}\textbf{5-core} & \textbf{444} & \textbf{86} \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\begin{nota}\scriptsize
+\textbf{5-core}: il sottografo massimale in cui ogni farmaco ha almeno 5 interazioni rilevanti con altri farmaci del nucleo (ignorando il verso). Dà circa 100 nodi, come chiede la traccia: con $k = 4$ i farmaci sarebbero 143, con $k = 6$ solo 52.
+\end{nota}
+\end{column}
+\begin{column}{0.53\textwidth}
+\titoletto{I passi}
+\scriptsize
+\begin{enumerate}
+\item Si tengono solo gli studi tra \textbf{due farmaci singoli e diversi}: si escludono le associazioni a dose fissa (per esempio lopinavir/ritonavir come perpetratore unico).
+\item Se la stessa coppia ordinata è studiata più volte, si usa la \textbf{mediana} del rapporto di AUC.
+\item Si tiene l'arco $i \to j$ solo se l'interazione è \textbf{clinicamente rilevante} (rapporto $\geq 1.25$ o $\leq 0.80$): 1226 archi tra 476 farmaci.
+\item Si calcola il \textbf{5-core} sulla rete non orientata e si tiene la rete orientata tra i suoi 86 farmaci.
+\end{enumerate}
+
+\smallskip
+\piccolo{Le coppie studiate senza effetto rilevante non sono archi: la rete è binaria e orientata, senza cappi.}
+\end{column}
+\end{columns}
+
+\medskip
+{\footnotesize Solo una coppia studiata su tre ha un effetto rilevante (1226 su 3787): molti studi servono a \emph{escludere} un'interazione. Il 5-core tiene i farmaci più studiati: analizziamo il nucleo della farmacologia delle interazioni, non un campione di tutti i farmaci.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Il codice ATC: come si legge}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.50\textwidth}
+\titoletto{Un esempio: il ketoconazolo è J02AB02}
+\begin{tab}
+\begin{tabular}{@{}llll@{}}
+\toprule
+& Livello & Codice & Significato \\
+\midrule
+\rowcolor{accentsoft} 1 & gruppo anatomico & \textbf{J} & antinfettivi per uso sistemico \\
+\rowcolor{accentsoft} 2 & gruppo terapeutico & \textbf{J02} & antimicotici per uso sistemico \\
+3 & sottogruppo farmacologico & J02A & antimicotici per uso sistemico \\
+4 & sottogruppo chimico & J02AB & derivati imidazolici \\
+5 & sostanza & J02AB02 & ketoconazolo \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\piccolo{Classificazione Anatomica Terapeutica Chimica dell'OMS: ogni livello aggiunge caratteri al codice. In evidenza i due livelli usati nell'analisi.}
+
+\medskip
+\titoletto{Uno stesso farmaco può avere più codici}
+{\scriptsize Il ketoconazolo è anche D01AC08 (antimicotico per la pelle), G01AF11 (antinfettivo ginecologico) e H02CA03 (anticorticosteroide). Si sceglie con un ordine fisso che mette prima gli usi sistemici (J, H, C, N, \ldots) e per ultimi quelli topici (D, S): qui vince J, e gli studi di interazione sono infatti con il ketoconazolo per bocca.\par}
+\end{column}
+\begin{column}{0.46\textwidth}
+\titoletto{Come lo usiamo}
+\scriptsize
+\begin{itemize}
+\item \textbf{Gruppo} (1° livello): è l'attributo dei nodi. Si tengono J, C, L e N; i gruppi con meno di 7 farmaci (A, B, G, H, M, R) vanno in \emph{Altro}. Entra nell'assortatività e negli ERGM.
+\item \textbf{Sottogruppo} (2° livello: J02 antimicotici, J05 antivirali, C10 ipolipemizzanti, \ldots): serve solo per interpretare blocchi e cluster.
+\end{itemize}
+
+\medskip
+\titoletto{L'ATC classifica l'uso, non il metabolismo}
+Il ketoconazolo altera farmaci di tutti e cinque i gruppi: midazolam (N05CD08, AUC $\times 15$), dronedarone (C01BD07, $\times 16$), ibrutinib (L01EL01, $\times 15$), ticagrelor (B01AC24, $\times 7$). Hanno usi diversi ma lo stesso enzima, il CYP3A: per prevedere un'interazione il gruppo ATC è solo un indizio.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Gli attributi dei farmaci e delle interazioni}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.56\textwidth}
+\titoletto{Nodi: gruppo anatomico ATC (primo livello)}
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}lr>{\raggedright\arraybackslash}X@{}}
+\toprule
+Gruppo & N & Esempi \\
+\midrule
+\pall{gJ} J: Antinfettivi & 30 & antiretrovirali (19), azoli (6), macrolidi, rifamicine \\
+\pall{gC} C: Cardiovascolari & 18 & statine (8), verapamil, diltiazem, digossina \\
+\pall{gL} L: Antineoplastici e immunomod. & 11 & inibitori di chinasi, ciclosporina, sirolimus \\
+\pall{gN} N: Sistema nervoso & 8 & midazolam, carbamazepina, fenitoina \\
+\pall{gA} Altro (A, B, G, H, M, R) & 19 & anticoagulanti, antidiabetici, etinilestradiolo \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\piccolo{Altro: A apparato digerente e metabolismo (6), B sangue (5), G genito-urinario e ormoni sessuali (4), M muscolo-scheletrico (2), H ormoni sistemici (1), R respiratorio (1).}
+\end{column}
+\begin{column}{0.41\textwidth}
+\titoletto{Archi: tipo e intensità}
+\begin{tab}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & Debole & Moderata & Forte & Totale \\
+\midrule
+Aumento AUC & 143 & 106 & 37 & 286 \\
+Riduzione AUC & 87 & 51 & 20 & 158 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\medskip
+{\scriptsize Il rischio più frequente è l'\textbf{aumento} dell'esposizione (tossicità): due archi su tre. Un arco su tre è una \textbf{riduzione} (rischio di inefficacia). Gli antinfettivi sono il gruppo più numeroso (30 su 86): il nucleo della rete è la terapia di HIV, micosi e tubercolosi.\par}
+
+\medskip
+\piccolo{Nell'analisi la rete è binaria: tipo e intensità restano attributi degli archi e servono a interpretare i blocchi dello SBM.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{La rete}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.46\textwidth}
+\footnotesize
+\begin{itemize}
+\item 86 farmaci, 444 archi. \textbf{Ruoli}: 7 farmaci solo perpetratori, 21 solo vittime, 58 entrambe le cose.
+\item Al centro gli \textbf{antinfettivi} (rifampicina, ketoconazolo, efavirenz, ritonavir); tra le vittime il \textbf{midazolam}, substrato di riferimento del CYP3A.
+\item Le induzioni (blu) partono quasi tutte da pochi farmaci: rifampicina (43), efavirenz (21), rifabutina (12).
+\item Solo in un \textbf{nucleo} di 35 farmaci (antiretrovirali, azoli, immunosoppressori, calcio-antagonisti) due farmaci possono influenzarsi a vicenda, anche indirettamente. Fuori dal nucleo le interazioni vanno in un solo verso: la rete è quasi una gerarchia.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\includegraphics[height=0.7\textheight]{figure/fig_rete.png}\par
+\piccolo{Nodi proporzionali alla radice del grado totale; nomi per i farmaci con grado $\geq 15$. Nucleo: la componente fortemente connessa più grande.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Statistiche di rete}
+
+\begin{frame}{Densità, reciprocità, transitività}
+\begin{minipage}{\textwidth}
+\cifra{0.23\textwidth}{0.061}{densità: 444 archi su $86 \times 85$ coppie ordinate}\hfill
+\cifra{0.23\textwidth}{0.108}{reciprocità: 24 diadi mutue, 396 asimmetriche}\hfill
+\cifra{0.23\textwidth}{0.131}{transitività (rete non orientata), $\tau = 1.16$}\hfill
+\cifra{0.23\textwidth}{0}{cicli puri (triadi 030C); 181 triadi transitive}
+\end{minipage}
+
+\bigskip
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.55\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{Densità}: una coppia di farmaci su 9 (11\%) ha un'interazione rilevante in almeno un verso: nel nucleo un'interazione non è un evento raro.
+\item \textbf{Reciprocità}: un arco su nove è ricambiato: verso un dato partner quasi ogni farmaco ha un solo ruolo. Ma per 342 dei 396 archi senza reciproco il verso inverso non è mai stato studiato.
+\item \textbf{Transitività}: $C$ è appena sopra la densità della rete non orientata (0.115), quindi $\tau \approx 1$: se A altera B e B altera C, A--C non è più probabile. Le interazioni non formano gruppi chiusi.
+\item \textbf{Triadi}: stelle uscenti 2.4 volte quelle entranti, nessun ciclo. Non è una ``rete sociale'' di farmaci che interagiscono a gruppi, ma una \textbf{gerarchia}: un perpetratore altera molte vittime e le catene di interazione non tornano al punto di partenza.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{tab}\scriptsize
+\begin{tabular}{@{}llr@{}}
+\toprule
+Tipo & Configurazione & Numero \\
+\midrule
+Diadi mutue & $i \leftrightarrow j$ & 24 \\
+Diadi asimmetriche & $i \to j$ & 396 \\
+Diadi nulle & & 3235 \\
+\midrule
+021D: stella uscente & $j \leftarrow i \to k$ & 2620 \\
+021U: stella entrante & $i \to k \leftarrow j$ & 1108 \\
+021C: catena & $i \to j \to k$ & 728 \\
+030T: transitiva & $i \to j \to k$, $i \to k$ & 181 \\
+030C: ciclo & $i \to j \to k \to i$ & 0 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Mescolamento assortativo: chi interagisce con chi}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.45\textwidth}
+\titoletto{Archi da gruppo (riga: perpetratore) a gruppo (colonna: vittima)}
+\begin{tab}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & J & C & L & N & Altro & Totale \\
+\midrule
+J & \textbf{115} & 47 & 44 & 23 & 58 & 287 \\
+C & 1 & \textbf{29} & 11 & 6 & 21 & 68 \\
+L & 5 & 9 & \textbf{1} & 3 & 6 & 24 \\
+N & 9 & 6 & 3 & \textbf{7} & 2 & 27 \\
+Altro & 7 & 18 & 1 & 4 & \textbf{8} & 38 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\medskip
+\cifra{0.31\linewidth}{0.092}{modularità per gruppo ATC}\hfill
+\cifra{0.31\linewidth}{0.126}{assortatività per gruppo ATC}\hfill
+\cifra{0.31\linewidth}{$-0.281$}{assortatività per grado}
+\end{column}
+\begin{column}{0.52\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{J $\to$ J} (115 archi, un quarto del totale): le interazioni più documentate sono tra antinfettivi. Nella terapia di HIV, micosi e tubercolosi si combinano farmaci che sono insieme inibitori, induttori e substrati del CYP3A.
+\item \textbf{Asimmetria tra gruppi}: J $\to$ C 47 archi, C $\to$ J 1. Gli antinfettivi alterano i cardiovascolari (statine, calcio-antagonisti), quasi mai il contrario.
+\item \textbf{Assortatività per gruppo} positiva ma piccola: più della classe ATC conta il \textbf{ruolo}, e il gruppo J pesa perché contiene i perpetratori più forti. Le coppie dello stesso gruppo sono anche studiate il doppio (16\% contro 7\%).
+\item \textbf{Assortatività per grado} negativa: i grandi perpetratori colpiscono farmaci poco colpiti. Non c'è un ``club'' di farmaci molto interagenti tra loro.
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% =====================================================================
+\section{Statistiche dei nodi}
+
+\begin{frame}{Gradi: pochi perpetratori, molte vittime}
+\centering
+\includegraphics[width=0.62\textwidth]{figure/fig_gradi.png}
+
+\smallskip
+\raggedright
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.46\textwidth}
+\begin{tab}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+ & Media & Mediana & Dev.\ std. & Max \\
+\midrule
+Uscente & 5.16 & 2 & 7.29 & 45 (rifampicina) \\
+Entrante & 5.16 & 5 & 3.82 & 24 (midazolam) \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\scriptsize
+Correlazione tra grado uscente ed entrante $-0.32$; centralizzazione 0.47 (uscente) e 0.22 (entrante).
+\end{column}
+\begin{column}{0.51\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{Uscente}: mediana 2, massimo 45: i 10 perpetratori principali fanno il 47\% degli archi, quindi il rischio di interazione si controlla sorvegliando pochi farmaci.
+\item \textbf{Entrante}: 79 farmaci su 86 sono vittime di qualcuno, 21 non alterano nessuno: essere vittima è la norma, essere perpetratore l'eccezione.
+\item \textbf{Correlazione negativa}: i ruoli sono separati (rifampicina 45 vittime e 0 perpetratori, midazolam 0 e 24).
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Le tre centralità}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.55\textwidth}
+\begin{tab}
+\begin{tabular}{@{}rlll@{}}
+\toprule
+ & Grado & Vicinanza & Intermediazione \\
+\midrule
+1 & Rifampicina 0.53 & Rifampicina 0.65 & Rifampicina 0.21 \\
+2 & Ketoconazolo 0.38 & Efavirenz 0.58 & Ketoconazolo 0.09 \\
+3 & Efavirenz 0.29 & Ketoconazolo 0.57 & Midazolam 0.07 \\
+4 & Midazolam 0.28 & Midazolam 0.57 & Efavirenz 0.06 \\
+5 & Ritonavir 0.26 & Fluconazolo 0.56 & Fluconazolo 0.05 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\medskip
+\scriptsize
+Sulla rete non orientata, standardizzate tra 0 e 1: \textbf{grado} $k_i/(n-1)$; \textbf{vicinanza} $(n-1)/\sum_j d(i,j)$; \textbf{intermediazione} $\frac{2}{(n-1)(n-2)}\sum_{j<k} g_{jk}(i)/g_{jk}$.
+\end{column}
+\begin{column}{0.42\textwidth}
+\scriptsize
+\begin{itemize}
+\item Le tre misure \textbf{concordano}: rifampicina prima ovunque, poi sempre ketoconazolo, efavirenz e midazolam.
+\item Il \textbf{midazolam} è terzo per intermediazione pur non alterando nessuno: è la vittima comune che collega perpetratori diversi, perché è il substrato con cui si misura l'inibizione del CYP3A.
+\item Centralizzazione del grado 0.42 (vicinanza 0.36, intermediazione 0.20): la rete ruota attorno a pochi farmaci.
+\item Qui la centralità misura quanto un farmaco è coinvolto nelle interazioni, in un verso o nell'altro: perpetratori forti e substrati sensibili sono centrali per motivi opposti.
+\end{itemize}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Identikit dei farmaci centrali}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.52\textwidth}
+\titoletto{I primi 10 per almeno una misura}
+\begin{tab}\scriptsize
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Farmaco & Gruppo & Vittime & Perpetratori & Ruolo \\
+\midrule
+Rifampicina & J & 45 & 0 & solo perpetratore \\
+Ketoconazolo & J & 30 & 2 & più perpetratore \\
+Efavirenz & J & 22 & 4 & più perpetratore \\
+Midazolam & N & 0 & 24 & solo vittima \\
+Ritonavir & J & 19 & 4 & più perpetratore \\
+Fluconazolo & J & 20 & 1 & più perpetratore \\
+Ciclosporina & L & 15 & 6 & più perpetratore \\
+Atorvastatina & C & 5 & 15 & più vittima \\
+Voriconazolo & J & 12 & 9 & più perpetratore \\
+Verapamil & C & 16 & 3 & più perpetratore \\
+Simvastatina & C & 0 & 16 & solo vittima \\
+Nelfinavir & J & 9 & 7 & più perpetratore \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\medskip
+{\scriptsize \textbf{In pratica}, due regole diverse: se si aggiunge un perpetratore centrale vanno controllati tutti gli altri farmaci del paziente; chi prende un substrato centrale va controllato a ogni farmaco nuovo.\par}
+\end{column}
+\begin{column}{0.45\textwidth}
+\titoletto{Correlazione di Spearman tra le misure}
+\begin{tab}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Grado & Vicinanza & Intermed. \\
+\midrule
+Grado & 1.00 & 0.72 & 0.90 \\
+Vicinanza & 0.72 & 1.00 & 0.60 \\
+Intermed. & 0.90 & 0.60 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\scriptsize
+\begin{itemize}
+\item \textbf{Due modi di essere centrali}: 9 dei 12 sono soprattutto perpetratori (7 antinfettivi, più ciclosporina e verapamil), 3 soprattutto vittime (midazolam, atorvastatina, simvastatina).
+\item La rifampicina ha un'intermediazione più che doppia del secondo: ha vittime in tutti i gruppi ATC ed è il ponte tra parti della rete altrimenti lontane.
+\item 4 sono farmaci indice FDA (rifampicina, midazolam, fluconazolo, verapamil): la centralità riflette anche il disegno degli studi.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Modelli per grafi casuali}
+
+\begin{frame}{Il riferimento (SRG) e il modello scelto}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.37\textwidth}
+\titoletto{Grafo casuale semplice (SRG)}
+\scriptsize
+$P(Y = y) \propto \exp\{\theta\, L(y)\}$: legami indipendenti con la stessa probabilità, $\hat p = 0.061$ ($\hat\theta = -2.74$). La rifampicina è un farmaco qualunque.
+
+\smallskip
+\titoletto{Modello scelto: circuito sociale con attributi}
+Statistiche alternate (k-stelle, k-triangoli, k-2-cammini; peso $\alpha = 1$ scelto con il BIC), reciprocità e due attributi; stima MCMC.
+
+\smallskip
+\cifra{0.47\linewidth}{3357 $\to$ 2845}{BIC: SRG contro modello scelto}\hfill
+\cifra{0.47\linewidth}{1 $\to$ 8}{parametri}
+
+\medskip
+In sintesi, quattro meccanismi: pochi \textbf{perpetratori forti}, coppie che si \textbf{alterano a vicenda}, \textbf{chiusura} lungo la stessa via metabolica e, più debole, la \textbf{classe ATC}.
+\end{column}
+\begin{column}{0.60\textwidth}
+\begin{tab}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Termine & Stima & Err.\ std. & OR &  \\
+\midrule
+archi & $-1.72$ & 0.10 &  & *** \\
+mutue & 2.08 & 0.29 & 8.00 & *** \\
+perpetratore: antinfettivo & 0.34 & 0.07 & 1.41 & *** \\
+stesso gruppo ATC & 0.54 & 0.10 & 1.71 & *** \\
+k-triangoli alternati & 0.31 & 0.06 &  & *** \\
+k-2-cammini alternati & $-0.18$ & 0.02 &  & *** \\
+k-stelle entranti (gwideg) & $-0.67$ & 0.35 &  & $\cdot$ \\
+k-stelle uscenti (gwodeg) & $-2.67$ & 0.25 &  & *** \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\scriptsize
+\begin{itemize}
+\item \textbf{Mutue} (OR 8): se $j$ altera $i$, gli odds che $i$ alteri $j$ sono 8 volte più alti; 19 delle 24 mutue coinvolgono un antinfettivo.
+\item \textbf{Antinfettivi} (OR 1.4) e \textbf{stesso gruppo ATC} (OR 1.7): a parità di struttura gli antinfettivi alterano di più e le interazioni sono più probabili nella stessa classe.
+\item \textbf{k-triangoli $> 0$, k-2-cammini $< 0$}: chi altera $k$ altera spesso le sue vittime (stessa via metabolica). \textbf{k-stelle uscenti}: gwodeg $<0$, cioè k-stelle alternate \emph{positive}: pochi perpetratori fanno molti archi.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{SRG contro modello scelto: chi riproduce la rete?}
+\centering
+\includegraphics[width=0.5\textwidth]{figure/fig_srg_ergm.png}
+
+\smallskip
+\raggedright
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.53\textwidth}
+\begin{tab}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Statistica & Oss. & SRG & Modello scelto \\
+\midrule
+Reciprocità & 0.108 & 0.062 (0.005) & \textbf{0.105 (0.438)} \\
+Transitività & 0.131 & \textbf{0.118 (0.084)} & \textbf{0.153 (0.073)} \\
+Dev.\ std.\ grado entrante & 3.82 & 2.21 ($<$0.001) & 3.36 (0.034) \\
+Dev.\ std.\ grado uscente & 7.29 & 2.21 ($<$0.001) & 5.77 ($<$0.001) \\
+Assortatività per gruppo & 0.126 & $-0.011$ ($<$0.001) & \textbf{0.107 (0.244)} \\
+Grado uscente massimo (min--max) & 45 & 11 (9--17) & 22 (15--38) \\
+\bottomrule
+\end{tabular}
+\end{tab}
+\piccolo{1000 reti simulate per modello; tra parentesi il p-value.}
+\end{column}
+\begin{column}{0.44\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{Transitività}: la riproduce anche il SRG, quindi i triangoli sono quelli del caso.
+\item \textbf{Gradi, reciprocità, classe ATC}: il caso non li spiega, sono i tratti propri della rete. Il modello scelto li riproduce, ma i gradi uscenti restano meno dispersi (5.8 contro 7.3).
+\item \textbf{La rifampicina} (45 vittime) non la genera nessuno dei due. La sua posizione viene da fuori della rete: è stata studiata 47 volte come perpetratore.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Perché non gli altri modelli, e che cosa ci insegnano}
+\begin{tab}\scriptsize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}r>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Modello & BIC & Che cosa ci dice sulla rete & Perché non basta \\
+\midrule
+Grafo non omogeneo & -- & a gradi fissati: reciprocità 0.03, nessun mescolamento, troppi triangoli (0.19 contro 0.13) & 143 parametri finiti e 28 infiniti: il BIC non è confrontabile \\
+$p_1$ & -- & a parità di gradi un arco ricambiato è 10 volte più probabile & 144 parametri finiti e 28 infiniti; troppi triangoli, nessun mescolamento \\
+Archi, mutue, attributi & 3172 & mutue e classe ATC bastano per reciprocità, triangoli e mescolamento & gradi troppo omogenei (dev.\ std.\ uscente 3.9 contro 7.3) \\
+Markov & -- & un terzo delle 2-stelle uscenti (990 su 3180) è della sola rifampicina & degenera: le simulazioni arrivano al grafo completo \\
+Circuito sociale senza attributi & 2894 & le statistiche alternate bastano per triangoli e gradi entranti & mescolamento nullo ($-0.008$ contro 0.126) \\
+\midrule
+\rowcolor{accentsoft}\textbf{Circuito sociale + attributi} & \textbf{2845} & \textbf{mette insieme i quattro meccanismi} & \textbf{modello scelto} \\
+\bottomrule
+\end{tabularx}
+\end{tab}
+\piccolo{Altri pesi per le statistiche alternate: $\lambda = 2$ e $\alpha = 0.5$ peggiorano il BIC (2915 contro 2894, 2875 contro 2845); con $\alpha = 2, 3$ la stima non converge.}
+
+\medskip
+{\footnotesize Gradi, reciprocità, chiusura e classe ATC sono quindi \textbf{quattro meccanismi distinti}: ogni modello che ne trascura uno sbaglia proprio su quello. Nessuno genera la rifampicina: la sua posizione viene da fuori della rete.\par}
+\end{frame}
+
+% =====================================================================
+\section{Modelli a variabili latenti}
+
+\begin{frame}{SBM: quattro blocchi di ruolo}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.4\textwidth}
+\centering
+\includegraphics[width=0.8\linewidth]{figure/fig_sbm_dati.png}\par
+\piccolo{Matrice di adiacenza ordinata per blocco (righe: perpetratori). $Q = 4$ scelto con l'ICL.}
+\raggedright
+\medskip
+{\scriptsize I farmaci si somigliano per \textbf{chi alterano e da chi sono alterati}, non perché interagiscono tra loro: le probabilità alte stanno fuori dalla diagonale. La rete non ha comunità, ha \textbf{ruoli}.\par}
+\end{column}
+\begin{column}{0.57\textwidth}
+\titoletto{Probabilità di legame (riga $\to$ colonna)}
+\begin{tab}\scriptsize
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+ & 1 & 2 & 3 & 4 \\
+\midrule
+1 & 0.04 & 0.17 & 0.63 & 0.11 \\
+2 & 0.04 & 0.12 & 0.11 & 0.22 \\
+3 & 0.00 & 0.01 & 0.01 & 0.11 \\
+4 & 0.00 & 0.00 & 0.02 & 0.02 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\scriptsize
+\begin{itemize}
+\item \textbf{1 -- grandi perpetratori}: rifampicina e ketoconazolo alterano quasi due periferici su tre (0.63): sono i perpetratori di prova (47 e 34 studi).
+\item \textbf{2 -- perpetratori} (25): si alterano tra loro (0.12, il doppio della densità) e colpiscono le vittime di riferimento (0.22).
+\item \textbf{3 -- periferici} (48): alterano poco (1.8 archi in media); il 69\% dei loro archi colpisce le vittime di riferimento.
+\item \textbf{4 -- vittime di riferimento} (11): ricevono da tutti i blocchi (11.1 archi in media), non alterano quasi nessuno.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Chi c'è nei blocchi}
+\begin{tab}\scriptsize
+\begin{tabularx}{\linewidth}{@{}l*{4}{>{\raggedright\arraybackslash}X}@{}}
+\toprule
+ & \textbf{1: grandi perpetratori} & \textbf{2: perpetratori} & \textbf{3: periferici} & \textbf{4: vittime di riferimento} \\
+\midrule
+Farmaci & 2 & 25 & 48 & 11 \\
+Principali & Rifampicina, Ketoconazolo & Efavirenz, Ritonavir & Dronedarone, Saquinavir & Midazolam, Atorvastatina \\
+Gruppi ATC & J 2 & J 16, C 3, L 1, N 3, Altro 2 & J 11, C 10, L 10, N 4, Altro 13 & J 1, C 5, N 1, Altro 4 \\
+Grado medio usc. / entr. & 37.5 / 1.0 & 10.9 / 3.8 & 1.8 / 4.7 & 1.0 / 11.1 \\
+Archi uscenti & 75 (59\% riducono l'AUC) & 273 (30\% riducono l'AUC) & 85 (29\% riducono l'AUC) & 11 (55\% riducono l'AUC) \\
+Studi medi come perp. / vitt. & 40.5 / 2.0 & 14.6 / 7.0 & 3.6 / 6.4 & 5.4 / 17.6 \\
+Farmaci indice FDA & rifampicina & fluconazolo, verapamil e altri 7 & repaglinide & midazolam \\
+\bottomrule
+\end{tabularx}
+\end{tab}
+
+\smallskip
+\scriptsize
+\begin{itemize}
+\item \textbf{Meccanismo}: nel blocco 1 la rifampicina riduce l'AUC (43 archi su 45), il ketoconazolo la aumenta (29 su 30); nel blocco 2 il 30\% degli archi riduce l'AUC. Lo SBM vede quanti farmaci si alterano, non come.
+\item \textbf{Strumenti degli studi}: nei blocchi 1--2 ci sono tutti i 9 perpetratori indice FDA; nel blocco 4 il midazolam, uno dei 3 substrati indice (repaglinide e omeprazolo sono nei blocchi 3 e 2), e 4 dei 5 substrati dei trasportatori della tabella FDA 3-1 presenti tra gli 86 (digossina, rosuvastatina, pravastatina, metformina; la pitavastatina è nel blocco 3).
+\item Il ruolo nella rete è il ruolo negli studi (riga \emph{Studi medi}): lo SBM ha ricostruito il \textbf{disegno degli studi}, con perpetratori di prova (blocchi 1--2), substrati sonda (blocco 4) e farmaci studiati con loro (blocco 3).
+\end{itemize}
+
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{DLSM: i farmaci in uno spazio latente}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.44\textwidth}
+\centering
+\includegraphics[width=0.92\linewidth]{figure/fig_dlsm_spazio.png}\par
+\piccolo{Colori: gruppi ATC. A e B: i due gruppi più compatti.}
+\raggedright
+\smallskip
+{\scriptsize La vicinanza latente ricostruisce i \textbf{contesti clinici} in cui i farmaci si usano insieme (HIV, trapianto), un'informazione che nessun attributo dei dati contiene.\par}
+\end{column}
+\begin{column}{0.53\textwidth}
+\scriptsize
+\textbf{Modello} (Hoff et al., 2002): $\operatorname{logit} P(Y_{ij} = 1 \mid z) = \alpha - \lVert z_i - z_j \rVert$, $z_i \in \mathbb{R}^d$, stima MCMC; $d = 2$ (BIC 3388) meglio di $d = 3$ (3520).
+
+\smallskip
+\begin{tab}\scriptsize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Farmaci & n & Distanza media tra loro & verso gli altri \\
+\midrule
+Antiretrovirali (J05) & 19 & 0.77 & 1.35 \\
+Azoli (J02) & 6 & 0.74 & 1.04 \\
+Statine (C10) & 8 & 1.36 & 1.35 \\
+Tutti i farmaci & 86 & 1.28 &  \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\smallskip
+\begin{itemize}
+\item \textbf{A}: 8 antiretrovirali con voriconazolo, claritromicina, omeprazolo, rifabutina, posaconazolo, etinilestradiolo: ciò che un paziente con HIV prende con la \textbf{terapia antiretrovirale} (antimicotici, farmaci per i micobatteri, gastroprotettori, contraccettivi).
+\item \textbf{B}: ketoconazolo, isavuconazolo, ciclosporina, sirolimus, eritromicina, midazolam: inibitori del CYP3A con immunosoppressori, come nel \textbf{trapianto}.
+\item Antiretrovirali e azoli sono compatti; le \textbf{statine} no (1.36, più della media 1.28): ognuna sta vicino ai propri perpetratori.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{DLSM: la distanza è simmetrica, la nostra rete no}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.5\textwidth}
+\begin{tab}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Statistica & Oss. & DLSM, $d = 2$ \\
+\midrule
+Reciprocità & 0.108 & \textbf{0.118 (0.340)} \\
+Transitività & 0.131 & 0.166 (0.008) \\
+Dev.\ std.\ grado entrante & 3.82 & 2.69 ($<$0.001) \\
+Dev.\ std.\ grado uscente & 7.29 & 2.70 ($<$0.001) \\
+Assortatività per gruppo & 0.126 & 0.043 ($<$0.001) \\
+Grado uscente massimo & 45 & 12.5 ($<$0.001) \\
+\bottomrule
+\end{tabular}
+\end{tab}
+\piccolo{500 reti simulate dalla distribuzione predittiva a posteriori; tra parentesi il p-value Monte Carlo.}
+
+\medskip
+{\scriptsize Lo spazio dice \textbf{chi sta con chi}, non \textbf{chi altera chi}: una distanza simmetrica non descrive una gerarchia. I ruoli di perpetratore e di vittima li coglie lo SBM.\par}
+\end{column}
+\begin{column}{0.47\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{Reciprocità}: il DLSM la riproduce (0.118 contro 0.108): due farmaci vicini nello spazio tendono ad alterarsi a vicenda.
+\item \textbf{Gradi}: con $P(i \to j) = P(j \to i)$ ogni farmaco ha tante vittime quanti perpetratori attesi: la rifampicina 7 e 7 nelle reti simulate, 45 e 0 nella rete. Il grado uscente massimo simulato è 13.
+\item \textbf{Transitività} troppo alta (0.166 contro 0.131): nello spazio due vittime vicine allo stesso perpetratore sono vicine anche tra loro, ma nella rete raramente si alterano a vicenda.
+\item \textbf{Classe ATC}: il mescolamento per gruppo resta sotto l'osservato (0.043 contro 0.126).
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+\section{I problemi della nostra rete}
+
+\begin{frame}{Uno zero non è un'assenza di interazione}
+\begin{minipage}{\textwidth}
+\cifra{0.23\textwidth}{9\%}{delle coppie ordinate tra gli 86 farmaci è stato studiato (679 su 7310)}\hfill
+\cifra{0.23\textwidth}{97\%}{degli zeri della matrice sono coppie mai studiate: dati mancanti, non assenze}\hfill
+\cifra{0.23\textwidth}{65\%}{delle coppie studiate ha un effetto rilevante: la densità tra le coppie studiate}\hfill
+\cifra{0.23\textwidth}{0.47}{reciprocità tra le 109 diadi studiate nei due versi (0.108 su tutte)}
+\end{minipage}
+
+\bigskip
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.5\textwidth}
+\scriptsize
+\begin{itemize}
+\item Ogni studio guarda \textbf{un solo verso}: il farmaco nuovo come vittima di un inibitore di riferimento, o come perpetratore su un substrato di riferimento. Delle 3655 diadi, 3085 non sono mai state studiate, 461 in un solo verso, 109 in entrambi.
+\item \textbf{Densità}: lo 0.061 non misura il rischio di interazione. Tra le coppie studiate il 65\% ha un effetto: gli studi si fanno dove un effetto è atteso.
+\end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+\scriptsize
+\begin{itemize}
+\item \textbf{Reciprocità}: per 342 dei 396 archi senza reciproco il verso inverso non è mai stato studiato. Dove lo è, quasi metà degli archi è ricambiata: la bassa reciprocità è un effetto del disegno.
+\item \textbf{Omofilia}: le coppie dello stesso gruppo ATC si studiano più spesso (16\% contro 7\%), ma danno un effetto rilevante \emph{meno} spesso (59\% contro 69\%).
+\end{itemize}
+\end{column}
+\end{columns}
+
+\medskip
+{\footnotesize La rete è il prodotto di due cose: \textbf{quali coppie si è deciso di studiare} (disegno degli studi) e \textbf{quali interazioni sono reali} (farmacologia). Le statistiche descrittive le mescolano.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{I gradi misurano soprattutto quanto un farmaco è stato studiato}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.52\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figure/fig_studi_gradi.png}\par
+\piccolo{Linea tratteggiata: tutti gli studi danno un effetto rilevante.}
+\raggedright
+\medskip
+{\scriptsize Un hub è prima di tutto un farmaco \textbf{di riferimento} per gli studi, non un farmaco ``pericoloso'': per confrontare i farmaci serve la resa, non il grado.\par}
+\end{column}
+\begin{column}{0.45\textwidth}
+\scriptsize
+\begin{itemize}
+\item Correlazione tra numero di studi e grado: 0.95 per i perpetratori, 0.83 per le vittime.
+\item I 9 \textbf{perpetratori indice} della FDA (gli inibitori e induttori che la FDA indica come farmaci indice per gli studi clinici) sono il 10\% dei farmaci e fanno il 32\% degli archi.
+\item \textbf{Resa} (quota di studi con effetto): la rifampicina dà un effetto nel 96\% dei suoi studi; etinilestradiolo e digossina, le vittime più studiate, solo nel 38\% e nel 43\%: si studiano di routine, per escludere un'interazione.
+\item Il secondo hub, il ketoconazolo, oggi nella tabella FDA è solo un inibitore \emph{in vitro}: gli hub riflettono anche l'epoca delle schede tecniche.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+
+% =====================================================================
+\section{Conclusioni}
+
+\begin{frame}{Che cosa abbiamo imparato sulla nostra rete}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.48\textwidth}
+\footnotesize
+\begin{itemize}
+\item \textbf{Una gerarchia di ruoli.} Pochi perpetratori, quasi tutti antinfettivi, alterano molte vittime; nessun ciclo. Lo SBM la divide in grandi perpetratori, perpetratori, periferici e vittime di riferimento: i ruoli del disegno degli studi.
+\item \textbf{Il modello scelto} (circuito sociale con attributi) batte il SRG e riproduce reciprocità, chiusura e omofilia, ma non i grandi hub.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+\begin{itemize}
+\item \textbf{Lo spazio latente} raccoglie i farmaci che si alterano a vicenda (terapia anti-HIV, trapianti), ma una distanza simmetrica non rappresenta chi altera chi.
+\item \textbf{È una rete di studi.} Il 97\% degli zeri sono coppie mai studiate e i gradi seguono il numero di studi; la bassa reciprocità e l'omofilia dipendono da quali coppie si è scelto di studiare.
+\end{itemize}
+\end{column}
+\end{columns}
+
+\medskip
+{\footnotesize \textbf{In pratica}: i 27 farmaci dei blocchi 1--2 dello SBM producono il 78\% delle interazioni. Per prevedere un'interazione contano il ruolo del perpetratore e quello della vittima, non la classe ATC.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Limiti e che cosa servirebbe}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.48\textwidth}
+\footnotesize
+\begin{itemize}
+\item \textbf{Dati mancanti non casuali.} Si studiano le coppie in cui un'interazione è attesa o va esclusa per legge: né gli zeri né le sole coppie studiate sono un campione casuale.
+\item \textbf{Il segno dell'arco.} La rete binaria unisce inibizione e induzione: nello stesso blocco dello SBM stanno la rifampicina, che riduce l'AUC, e il ketoconazolo, che la aumenta.
+\item \textbf{Soglia e 5-core}: l'arco dipende dai limiti FDA 0.80--1.25 e il nucleo tiene i farmaci più studiati.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+\begin{itemize}
+\item \textbf{Attributi}: il gruppo ATC è una proxy grossolana; enzimi e trasportatori in comune (CYP3A, P-gp, OATP) spiegherebbero meglio archi e blocchi.
+\item \textbf{Servirebbe} una rete pesata con il rapporto di AUC, i dati di enzimi e trasportatori e l'anno della scheda tecnica, per separare farmacologia e disegno degli studi.
+\item \textbf{Stime}: ERGM e DLSM via MCMC (catene controllate); il BIC di latentnet per $d$ è indicativo.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Dati e fonti}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\textwidth}
+\titoletto{Dati (senza registrazione)}
+\scriptsize
+\begin{itemize}
+\item \textbf{PK-DDI DB}: Jang H.Y. et al.\ (2022). Machine learning-based quantitative prediction of drug exposure in drug-drug interactions using drug label information. \emph{npj Digital Medicine} 5:88. \\ \url{https://github.com/harryscpt/pk-ddip}
+\item \textbf{Nomi}: vocabolario aperto di DrugBank (CC0), file \texttt{drugbank\_mappings.tsv} del progetto INDRA. \\ \url{https://github.com/sorgerlab/indra}
+\item \textbf{ATC}: classificazione OMS, file \texttt{WHO ATC-DDD 2026-04-25.csv}. \\ \url{https://github.com/fabkury/atcd}
+\item \textbf{Farmaci indice}: FDA, \emph{Drug Development and Drug Interactions: Table of Substrates, Inhibitors and Inducers}, tabelle 2-1, 2-2, 2-3 (farmaci indice per gli studi clinici) e 3-1 (esempi di substrati in vitro dei trasportatori).
+\end{itemize}
+\end{column}
+\begin{column}{0.49\textwidth}
+\titoletto{Fonti}
+\scriptsize
+\begin{itemize}
+\item FDA (2020). \emph{Clinical Drug Interaction Studies: Cytochrome P450 Enzyme- and Transporter-Mediated Drug Interactions}: soglie di effetto 0.80 e 1.25.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+\appendix
+\section{Slide di riserva}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A1 · Convergenza del modello scelto}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.495\textwidth}
+\includegraphics[width=\linewidth]{figure/fig_mcmc_1.png}
+\end{column}
+\begin{column}{0.495\textwidth}
+\includegraphics[width=\linewidth]{figure/fig_mcmc_2.png}
+\end{column}
+\end{columns}
+\piccolo{\texttt{mcmc.diagnostics()}: statistiche delle reti campionate con le stime finali, come scarti dal valore osservato.}
+
+\medskip
+{\scriptsize Le tracce oscillano attorno a zero senza tendenze e le densità sono unimodali e centrate in zero: in media le reti simulate hanno le statistiche della rete osservata. Il test di convergenza della stima MCMC è superato con confidenza del 99\%.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A2 · Scelta del modello: il BIC degli ERGM}
+\begin{tab}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.46\linewidth}rr@{}}
+\toprule
+Modello & Termini & Parametri & BIC \\
+\midrule
+SRG & archi & 1 & 3357 \\
+Archi e mutue & archi, mutue & 2 & 3358 \\
+Gruppo ATC & + \texttt{nodefactor} e \texttt{nodematch} del gruppo & 7 & 3317 \\
+Gruppo ATC, perpetratore e vittima & + \texttt{nodeofactor}, \texttt{nodeifactor}, \texttt{nodematch} del gruppo & 11 & 3210 \\
+Antinfettivo, perpetratore e vittima & + \texttt{nodeofactor}, \texttt{nodeifactor} di antinfettivo, \texttt{nodematch} del gruppo & 5 & 3172 \\
+Circuito sociale, $\lambda = 2$ & archi, mutue, 4 statistiche alternate & 6 & 2915 \\
+Circuito sociale, $\alpha = 1$ & archi, mutue, 4 statistiche alternate & 6 & 2894 \\
+Attributi + k-triangoli e k-2-cammini & come antinfettivo + \texttt{gwesp}, \texttt{gwdsp} & 7 & 2933 \\
++ k-stelle entranti e uscenti & + \texttt{gwidegree}, \texttt{gwodegree} & 9 & 2854 \\
+\rowcolor{accentsoft}\textbf{Modello scelto} & \textbf{come sopra, senza \texttt{nodeifactor}} & \textbf{8} & \textbf{2845} \\
+Modello scelto, $\alpha = 0.5$ & pesi 0.5 per le k-stelle & 8 & 2875 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+\piccolo{BIC $= -2\log L + k \log 7310$: più basso è meglio. Esclusi: grafo non omogeneo e $p_1$ (28 coefficienti infiniti, BIC non confrontabile) e Markov (degenera, non si stima).}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A3 · Perché gwodeg negativo vuol dire centralizzazione}
+\small
+Con $d_i$ grado uscente del farmaco $i$, $S_k$ numero di $k$-stelle uscenti e $\lambda = e^{\alpha}$:
+\begin{align*}
+\text{gwodeg}(\alpha) &= e^{\alpha} \textstyle\sum_i \bigl[1 - (1 - e^{-\alpha})^{d_i}\bigr] \\
+\text{k-stelle alternate}(\lambda) &= \textstyle\sum_{k \geq 2} (-1)^k S_k / \lambda^{k-2} \;=\; \lambda \cdot \text{archi} - \lambda \cdot \text{gwodeg}(\alpha)
+\end{align*}
+\vspace{-1ex}
+\begin{itemize}
+\item Quindi $\gamma \cdot \text{gwodeg} = \gamma \cdot \text{archi} - (\gamma/\lambda) \cdot \text{k-stelle alternate}$: un coefficiente $\gamma$ di gwodeg equivale a un parametro $\theta = -\gamma/\lambda$ delle k-stelle alternate (Hunter, 2007, eq.\ 13). Segni opposti.
+\item Modello scelto: $\alpha = 1$, $\gamma = -2.67$, quindi $\theta = 0.98 > 0$: centralizzazione.
+\item Intuizione: gwodeg somma una funzione concava del grado, quindi a parità di archi è massimo quando gli archi sono distribuiti in modo uniforme. Un coefficiente negativo penalizza le reti uniformi e favorisce pochi perpetratori con molti archi.
+\end{itemize}
+\piccolo{Con questa scrittura $\lambda = e^{\alpha}$; la formula $\alpha = \log(\lambda/(\lambda - 1))$ dà lo stesso $\lambda$ solo per $\lambda = 2$.}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A4 · SBM: quanti blocchi}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.52\textwidth}
+\includegraphics[width=\linewidth]{figure/fig_sbm_icl.png}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{tab}
+\begin{tabular}{@{}rr@{}}
+\toprule
+$Q$ & ICL \\
+\midrule
+1 & -1678 \\
+2 & -1502 \\
+3 & -1483 \\
+\rowcolor{accentsoft}\textbf{4} & \textbf{-1468} \\
+5 & -1471 \\
+6 & -1498 \\
+\bottomrule
+\end{tabular}
+\end{tab}
+
+\medskip
+{\scriptsize \texttt{estimateSimpleSBM()} stima lo SBM per ogni $Q$ e sceglie quello con l'ICL più alto: la verosimiglianza dei dati completi (archi e blocchi) penalizzata per il numero di parametri. Il massimo è a $Q = 4$; con $Q = 5$ l'ICL è di poco più basso.\par}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A5 · DLSM: convergenza della catena}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.48\textwidth}\centering
+\includegraphics[height=0.56\textheight]{figure/fig_dlsm_mcmc_1.png}
+\end{column}
+\begin{column}{0.48\textwidth}\centering
+\includegraphics[height=0.56\textheight]{figure/fig_dlsm_mcmc_2.png}
+\end{column}
+\end{columns}
+\piccolo{\texttt{ergmm()} con $d = 2$: 10\,000 iterazioni di burn-in, poi 40\,000 con un valore ogni 10 (4000 valori). lpY: log-verosimiglianza; beta.1: intercetta $\alpha$; Z.1.1 e Z.1.2: coordinate del fluconazolo.}
+
+\medskip
+{\scriptsize Le autocorrelazioni (a sinistra) scendono vicino a zero entro 200 iterazioni; le tracce (a destra) sono stazionarie e le densità unimodali.\par}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{A6 · Markov: la degenerazione}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.56\textwidth}
+\includegraphics[width=\linewidth]{figure/fig_degenerazione.png}
+\piccolo{Numero di archi lungo la catena; in rosso la rete osservata.}
+\end{column}
+\begin{column}{0.4\textwidth}
+\scriptsize
+\begin{itemize}
+\item Simulo dal modello di Markov (archi, mutue, attributi, 2-stelle entranti e uscenti) con le stime di pseudo-verosimiglianza: 2-stelle entranti 0.129, uscenti 0.100, entrambe positive.
+\item La catena parte dalla rete osservata: 524 archi dopo 50\,000 passi, 6755 dopo 100\,000, da 200\,000 in poi tutti i 7310 archi possibili.
+\item Con 2-stelle positive ogni arco in più rende più probabili i successivi: la catena finisce nel grafo completo e la stima MCMC fallisce.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\end{document}

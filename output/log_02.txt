@@ -1,0 +1,2624 @@
+
+> library(igraph)
+
+> library(network)
+
+> library(ergm)
+
+> library(intergraph)
+
+> library(sbm)
+
+> library(latentnet)
+
+> load("dati/rete_pkddi.RData")
+
+> dir.create("output", showWarnings = FALSE)
+
+> set.seed(2026)
+
+> gruppo = factor(V(g)$gruppo, levels = c("J", "C", 
++     "L", "N", "Altro"))
+
+> colori = c(J = "#C0392B", C = "#2471A3", L = "#7D3C98", 
++     N = "#D68910", Altro = "#7F8C8D")
+
+> table(gruppo)
+gruppo
+    J     C     L     N Altro 
+   30    18    11     8    19 
+
+> table(E(g)$effetto)
+
+  aumento AUC riduzione AUC 
+          286           158 
+
+> table(E(g)$effetto, E(g)$intensita)[, -1]
+               
+                debole moderata forte
+  aumento AUC      143      106    37
+  riduzione AUC     87       51    20
+
+> g
+IGRAPH 9c9de23 DN-- 86 444 -- 
++ attr: name (v/c), nome (v/c), atc (v/c), gruppo (v/c), sottogruppo
+| (v/c), nome_sottogruppo (v/c), auc_fc (e/n), effetto (e/c), intensita
+| (e/x)
++ edges from 9c9de23 (vertex names):
+ [1] DB00196->DB00582 DB00196->DB00091 DB00196->DB00224 DB00196->DB06414
+ [5] DB00196->DB11560 DB00196->DB00238 DB00196->DB00615 DB00196->DB00252
+ [9] DB00196->DB04908 DB00196->DB08820 DB00196->DB11828 DB00196->DB01095
+[13] DB00196->DB01016 DB00196->DB00683 DB00196->DB00175 DB00196->DB00495
+[17] DB00196->DB00700 DB00196->DB01394 DB00196->DB06228 DB00196->DB11703
+[21] DB00559->DB00091 DB00559->DB12001 DB00559->DB01016 DB00559->DB00203
++ ... omitted several edges
+
+> vcount(g)
+[1] 86
+
+> ecount(g)
+[1] 444
+
+> is_directed(g)
+[1] TRUE
+
+> k_out = degree(g, mode = "out")
+
+> k_in = degree(g, mode = "in")
+
+> ruolo = ifelse(k_in == 0, "solo perpetratore", ifelse(k_out == 
++     0, "solo vittima", "entrambi"))
+
+> table(ruolo)
+ruolo
+         entrambi solo perpetratore      solo vittima 
+               58                 7                21 
+
+> components(g, mode = "weak")$no
+[1] 1
+
+> components(g, mode = "strong")$no
+[1] 51
+
+> cfc = components(g, mode = "strong")
+
+> table(cfc$csize)
+
+ 1  2 35 
+49  1  1 
+
+> V(g)$nome[cfc$membership == which.max(cfc$csize)]
+ [1] "Voriconazole"    "Letermovir"      "Cyclosporine"    "Efavirenz"      
+ [5] "Verapamil"       "Clarithromycin"  "Ketoconazole"    "Sirolimus"      
+ [9] "Erythromycin"    "Indinavir"       "Ritonavir"       "Saquinavir"     
+[13] "Etravirine"      "Nelfinavir"      "Nevirapine"      "Omeprazole"     
+[17] "Rifabutin"       "Diltiazem"       "Fosamprenavir"   "Eslicarbazepine"
+[21] "Dronedarone"     "Itraconazole"    "Phenytoin"       "Atazanavir"     
+[25] "Enzalutamide"    "Elagolix"        "Ticagrelor"      "Daclatasvir"    
+[29] "Methadone"       "Posaconazole"    "Atorvastatin"    "Simeprevir"     
+[33] "Raltegravir"     "Maraviroc"       "Sofosbuvir"     
+
+> png("output/fig_rete.png", width = 1900, height = 1700, 
++     res = 200)
+
+> par(mar = c(0, 0, 0, 0))
+
+> V(g)$color = colori[as.character(gruppo)]
+
+> E(g)$color = ifelse(E(g)$effetto == "aumento AUC", 
++     "#E6B0AA80", "#A9CCE380")
+
+> plot(g, layout = layout_with_fr(g, niter = 2000), 
++     vertex.size = 3 + 1.2 * sqrt(degree(g)), vertex.frame.color = "white", 
++     vertex.label = ifelse(degree(g) >= 15, V(g)$nome, NA), vertex.label.cex = 0.75, 
++     vertex.label.color = "black", edge.arrow.size = 0.25, edge.width = 0.7)
+
+> legend("topleft", legend = etichette[levels(gruppo)], 
++     pt.bg = colori, pch = 21, col = "white", pt.cex = 2, bty = "n")
+
+> legend("bottomright", legend = c("aumento AUC (inibizione)", 
++     "riduzione AUC (induzione)"), col = c("#D98880", "#7FB3D5"), 
++     lwd = 3, bty = "n")
+
+> dev.off()
+null device 
+          1 
+
+> Y = as_adjacency_matrix(g, sparse = F)
+
+> diag(Y) = NA
+
+> n = ncol(Y)
+
+> rho = sum(Y, na.rm = T)/(n * (n - 1))
+
+> rho
+[1] 0.06073871
+
+> edge_density(g)
+[1] 0.06073871
+
+> unlist(dyad_census(g))
+ mut asym null 
+  24  396 3235 
+
+> (dyad_census(g)$mut + dyad_census(g)$asym)/choose(vcount(g), 
++     2)
+[1] 0.1149111
+
+> num = sum(Y * t(Y), na.rm = T)
+
+> den = sum(Y, na.rm = T)
+
+> R = num/den
+
+> R
+[1] 0.1081081
+
+> reciprocity(g)
+[1] 0.1081081
+
+> census.labels = c("vuota", "A->B, C", "A<->B, C", 
++     "A<-B->C", "A->B<-C", "A->B->C", "A<->B<-C", "A<->B->C", 
++     "A->B<-C, A->C", "A<-B<-C, A->C", "A<->B<->C", "A<-B->C, A<->C", 
++     "A->B<-C, A<->C", "A->B->C, A<->C", "A->B<->C, A<->C", "A<->B<->C, A<->C")
+
+> triadi = data.frame(census.labels, n = triad_census(g))
+
+> triadi
+      census.labels     n
+1             vuota 72417
+2           A->B, C 23304
+3          A<->B, C  1506
+4           A<-B->C  2620
+5           A->B<-C  1108
+6           A->B->C   728
+7          A<->B<-C   135
+8          A<->B->C   255
+9     A->B<-C, A->C   181
+10    A<-B<-C, A->C     0
+11        A<->B<->C    23
+12   A<-B->C, A<->C    22
+13   A->B<-C, A<->C    27
+14   A->B->C, A<->C     4
+15  A->B<->C, A<->C     9
+16 A<->B<->C, A<->C     1
+
+> gu = as_undirected(g, mode = "collapse")
+
+> tr = transitivity(gu)
+
+> tr
+[1] 0.1306909
+
+> dens.u = edge_density(gu)
+
+> odd.tr = tr/(1 - tr)
+
+> odd.dens = dens.u/(1 - dens.u)
+
+> odd.tr/odd.dens
+[1] 1.157967
+
+> modularity(g, membership = as.integer(gruppo))
+[1] 0.09180464
+
+> assortativity_nominal(g, types = as.integer(gruppo), 
++     directed = TRUE)
+[1] 0.1255115
+
+> assortativity_degree(g, directed = TRUE)
+[1] -0.2810552
+
+> mix = table(perpetratore = gruppo[as.integer(tail_of(g, 
++     E(g)))], vittima = gruppo[as.integer(head_of(g, E(g)))])
+
+> mix
+            vittima
+perpetratore   J   C   L   N Altro
+       J     115  47  44  23    58
+       C       1  29  11   6    21
+       L       5   9   1   3     6
+       N       9   6   3   7     2
+       Altro   7  18   1   4     8
+
+> summary(k_out)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  0.000   1.000   2.000   5.163   7.000  45.000 
+
+> summary(k_in)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  0.000   3.000   5.000   5.163   6.000  24.000 
+
+> sd(k_out)
+[1] 7.285538
+
+> sd(k_in)
+[1] 3.815943
+
+> cor(k_out, k_in)
+[1] -0.316228
+
+> head(sort(setNames(k_out, V(g)$nome), decreasing = TRUE))
+  Rifampicin Ketoconazole    Efavirenz  Fluconazole    Ritonavir    Verapamil 
+          45           30           22           20           19           16 
+
+> head(sort(setNames(k_in, V(g)$nome), decreasing = TRUE))
+       Midazolam      Simvastatin     Atorvastatin          Digoxin 
+              24               16               15               13 
+Ethinylestradiol     Rosuvastatin 
+              13               11 
+
+> centr_degree(g, mode = "out", loops = F)$centralization
+[1] 0.4741869
+
+> centr_degree(g, mode = "in", loops = F)$centralization
+[1] 0.2242215
+
+> aggregate(cbind(k_out, k_in) ~ gruppo, data = data.frame(k_out, 
++     k_in, gruppo), FUN = mean)
+  gruppo    k_out     k_in
+1      J 9.566667 4.566667
+2      C 3.777778 6.055556
+3      L 2.181818 5.454545
+4      N 3.375000 5.375000
+5  Altro 2.000000 5.000000
+
+> sum(sort(k_out, decreasing = TRUE)[1:10])/ecount(g)
+[1] 0.4684685
+
+> c(perpetratori = sum(k_out > 0), vittime = sum(k_in > 
++     0))
+perpetratori      vittime 
+          65           79 
+
+> png("output/fig_gradi.png", width = 2200, height = 800, 
++     res = 220)
+
+> par(mfrow = c(1, 3), mar = c(4.2, 4.2, 2, 1))
+
+> hist(k_out, breaks = 20, col = "lightgray", main = "Grado uscente", 
++     xlab = "numero di vittime", ylab = "farmaci")
+
+> hist(k_in, breaks = 20, col = "lightgray", main = "Grado entrante", 
++     xlab = "numero di perpetratori", ylab = "farmaci")
+
+> plot(k_out, k_in, pch = 21, bg = colori[as.character(gruppo)], 
++     col = "white", cex = 1.6, xlab = "grado uscente", ylab = "grado entrante", 
++     main = "Uscente e entrante")
+
+> dev.off()
+null device 
+          1 
+
+> Y.sy = as_adjacency_matrix(gu, sparse = FALSE)
+
+> diag(Y.sy) = NA
+
+> zid = rowSums(Y.sy, na.rm = T)
+
+> zid.st = zid/(n - 1)
+
+> summary(zid.st)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+0.05882 0.06176 0.08235 0.11491 0.14118 0.52941 
+
+> summary(degree(gu, normalized = T))
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+0.05882 0.06176 0.08235 0.11491 0.14118 0.52941 
+
+> D = distances(gu)
+
+> zic = 1/rowSums(D)
+
+> zic.st = zic * (n - 1)
+
+> summary(zic.st)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+ 0.3899  0.4570  0.4735  0.4772  0.4942  0.6538 
+
+> summary(closeness(gu, normalized = T))
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+ 0.3899  0.4570  0.4735  0.4772  0.4942  0.6538 
+
+> zib = betweenness(gu, directed = F, normalized = F)
+
+> zib.st = zib * 2/((n - 1) * (n - 2))
+
+> summary(zib.st)
+     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. 
+0.0005398 0.0025236 0.0047375 0.0132434 0.0119846 0.2078911 
+
+> centr = data.frame(nome = V(g)$nome, gruppo = gruppo, 
++     k_out = k_out, k_in = k_in, grado = zid.st, vicinanza = zic.st, 
++     intermediazione = zib.st)
+
+> rownames(centr) = NULL
+
+> top = function(v, k = 5) head(centr[order(-centr[[v]]), 
++     c("nome", "gruppo", v)], k)
+
+> top("grado")
+           nome gruppo     grado
+15   Rifampicin      J 0.5294118
+14 Ketoconazole      J 0.3764706
+9     Efavirenz      J 0.2941176
+68    Midazolam      N 0.2823529
+19    Ritonavir      J 0.2588235
+
+> top("vicinanza")
+           nome gruppo vicinanza
+15   Rifampicin      J 0.6538462
+9     Efavirenz      J 0.5782313
+14 Ketoconazole      J 0.5743243
+68    Midazolam      N 0.5704698
+1   Fluconazole      J 0.5592105
+
+> top("intermediazione")
+           nome gruppo intermediazione
+15   Rifampicin      J      0.20789115
+14 Ketoconazole      J      0.09114535
+68    Midazolam      N      0.06717863
+9     Efavirenz      J      0.05854474
+1   Fluconazole      J      0.04704940
+
+> d.centralization = function(c) {
++     n = length(c)
++     max.cd = max(c)
++     num = sum(max.cd - c)
++     den = (n - 1) * (n - 2)
++     return(num/den)
++ }
+
+> c.centralization = function(c) {
++     n = length(c)
++     max.cd = max(c)
++     num = sum(max.cd - c)
++     den = (n - 2)/(2 * n - 3)
++     return(num/den)
++ }
+
+> b.centralization = function(c) {
++     n = length(c)
++     max.cd = max(c)
++     num = sum(max.cd - c)
++     den = (n - 1)^2 * (n - 2)/2
++     return(num/den)
++ }
+
+> c(grado = d.centralization(zid), vicinanza = c.centralization(zic), 
++     intermediazione = b.centralization(zib))
+          grado       vicinanza intermediazione 
+      0.4243697       0.3595200       0.1969377 
+
+> centr_degree(gu, loops = F)$centralization
+[1] 0.4243697
+
+> centr_clo(gu)$centralization
+[1] 0.35952
+
+> centr_betw(gu, directed = F)$centralization
+[1] 0.1969377
+
+> disegna = function(z, titolo, scala) {
++     ord = order(z, decreasing = T)
++     col = rep("orange", n)
++     col[ord[1:3]] = "lightblue"
++     col[ord[(n - 2):n]] = "gray"
++     etich = rep(NA, n)
++     etich[ord[1:3]] = V(g)$nome[ord[1:3]]
++     plot(gu, layout = lay.u, vertex.size = 2 + z * scala, vertex.color = col, 
++         vertex.label = etich, vertex.label.cex = 1.1, vertex.label.color = "black", 
++         vertex.label.family = "sans", vertex.label.font = 2, 
++         edge.color = "gray80", main = titolo)
++ }
+
+> lay.u = layout_with_fr(gu, niter = 2000)
+
+> png("output/fig_centralita.png", width = 3000, height = 1100, 
++     res = 200)
+
+> par(mfrow = c(1, 3), mar = c(0, 0, 2, 0))
+
+> disegna(zid.st, "Grado", 25)
+
+> disegna(zic.st, "Vicinanza", 12)
+
+> disegna(zib.st, "Intermediazione", 60)
+
+> dev.off()
+null device 
+          1 
+
+> round(cor(centr[, c("grado", "vicinanza", "intermediazione")], 
++     method = "spearman"), 2)
+                grado vicinanza intermediazione
+grado            1.00      0.72             0.9
+vicinanza        0.72      1.00             0.6
+intermediazione  0.90      0.60             1.0
+
+> primi = unique(unlist(lapply(c("grado", "vicinanza", 
++     "intermediazione"), function(v) order(-centr[[v]])[1:10])))
+
+> identikit = centr[primi, ]
+
+> identikit$ruolo = ifelse(identikit$k_in == 0, "solo perpetratore", 
++     ifelse(identikit$k_out == 0, "solo vittima", ifelse(identikit$k_out > 
++         identikit$k_in, "piu' perpetratore", "piu' vittima")))
+
+> identikit[order(-identikit$grado), ]
+           nome gruppo k_out k_in     grado vicinanza intermediazione
+15   Rifampicin      J    45    0 0.5294118 0.6538462      0.20789115
+14 Ketoconazole      J    30    2 0.3764706 0.5743243      0.09114535
+9     Efavirenz      J    22    4 0.2941176 0.5782313      0.05854474
+68    Midazolam      N     0   24 0.2823529 0.5704698      0.06717863
+19    Ritonavir      J    19    4 0.2588235 0.5555556      0.03836675
+1   Fluconazole      J    20    1 0.2470588 0.5592105      0.04704940
+7  Cyclosporine      L    15    6 0.2352941 0.5246914      0.04324564
+60 Atorvastatin      C     5   15 0.2117647 0.5279503      0.03457615
+3  Voriconazole      J    12    9 0.2000000 0.5379747      0.03000831
+10    Verapamil      C    16    3 0.2000000 0.4802260      0.02843124
+72  Simvastatin      C     0   16 0.1882353 0.5151515      0.03582291
+23   Nelfinavir      J     9    7 0.1647059 0.5279503      0.01458887
+               ruolo
+15 solo perpetratore
+14 piu' perpetratore
+9  piu' perpetratore
+68      solo vittima
+19 piu' perpetratore
+1  piu' perpetratore
+7  piu' perpetratore
+60      piu' vittima
+3  piu' perpetratore
+10 piu' perpetratore
+72      solo vittima
+23 piu' perpetratore
+
+> table(identikit$gruppo)
+
+    J     C     L     N Altro 
+    7     3     1     1     0 
+
+> table(identikit$ruolo)
+
+piu' perpetratore      piu' vittima solo perpetratore      solo vittima 
+                8                 1                 1                 2 
+
+> table(V(g)$gruppo[neighbors(g, which(V(g)$nome == 
++     "Rifampicin"), mode = "out")])
+
+Altro     C     J     L     N 
+   11     4    18     9     3 
+
+> save(centr, identikit, file = "output/centralita.RData")
+
+> Y = as_adjacency_matrix(g, sparse = F)
+
+> diag(Y) = NA
+
+> n = nrow(Y)
+
+> net = network(Y, directed = T)
+
+> net
+ Network attributes:
+  vertices = 86 
+  directed = TRUE 
+  hyper = FALSE 
+  loops = FALSE 
+  multiple = FALSE 
+  bipartite = FALSE 
+  total edges= 444 
+    missing edges= 0 
+    non-missing edges= 444 
+
+ Vertex attribute names: 
+    vertex.names 
+
+No edge attributes
+
+> net %v% "gruppo" = V(g)$gruppo
+
+> antinf = as.numeric(V(g)$gruppo == "J")
+
+> net %v% "antinf" = antinf
+
+> mod0 = ergm(net ~ edges)
+
+> summary(mod0)
+Call:
+ergm(formula = net ~ edges)
+
+Maximum Likelihood Results:
+
+      Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges -2.73851    0.04897      0  -55.92   <1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3348  on 7309  degrees of freedom
+ 
+AIC: 3350  BIC: 3357  (Smaller is better. MC Std. Err. = 0)
+
+> exp(coef(mod0))
+     edges 
+0.06466647 
+
+> exp(coef(mod0))/(1 + exp(coef(mod0)))
+     edges 
+0.06073871 
+
+> edge_density(g)
+[1] 0.06073871
+
+> sc.l2 = ergm(net ~ edges + mutual + gwidegree(decay = log(2), 
++     fixed = T) + gwodegree(decay = log(2), fixed = T) + gwesp(decay = log(2), 
++     fixed = T) + gwdsp(decay = log(2), fixed = T), control = control.ergm(seed = 1))
+
+> sc.d1 = ergm(net ~ edges + mutual + gwidegree(decay = 1, 
++     fixed = T) + gwodegree(decay = 1, fixed = T) + gwesp(decay = 1, 
++     fixed = T) + gwdsp(decay = 1, fixed = T), control = control.ergm(seed = 1))
+
+> BIC(sc.l2, sc.d1)
+      df      BIC
+sc.l2  6 2914.658
+sc.d1  6 2893.891
+
+> mod10 = ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo") + gwesp(decay = 1, 
++     fixed = T) + gwdsp(decay = 1, fixed = T), control = control.ergm(seed = 1))
+
+> summary(mod10)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("antinf") + 
+    nodeifactor("antinf") + nodematch("gruppo") + gwesp(decay = 1, 
+    fixed = T) + gwdsp(decay = 1, fixed = T), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -2.22492    0.12557      0 -17.719   <1e-04 ***
+mutual                1.71119    0.26162      0   6.541   <1e-04 ***
+nodeofactor.antinf.1  0.72612    0.10666      0   6.808   <1e-04 ***
+nodeifactor.antinf.1  0.05225    0.11166      0   0.468     0.64    
+nodematch.gruppo      0.59150    0.11465      0   5.159   <1e-04 ***
+gwesp.OTP.fixed.1     0.46690    0.07009      0   6.661   <1e-04 ***
+gwdsp.OTP.fixed.1    -0.25335    0.01701      0 -14.893   <1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  2871  on 7303  degrees of freedom
+ 
+AIC: 2885  BIC: 2933  (Smaller is better. MC Std. Err. = 0.8835)
+
+> mod11 = ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo") + gwesp(decay = 1, 
++     fixed = T) + gwdsp(decay = 1, fixed = T) + gwidegree(decay = 1, 
++     fixed = T) + gwodegree(decay = 1, fixed = T), control = control.ergm(seed = 1))
+
+> summary(mod11)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("antinf") + 
+    nodeifactor("antinf") + nodematch("gruppo") + gwesp(decay = 1, 
+    fixed = T) + gwdsp(decay = 1, fixed = T) + gwidegree(decay = 1, 
+    fixed = T) + gwodegree(decay = 1, fixed = T), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -1.71019    0.09752      0 -17.537   <1e-04 ***
+mutual                2.09298    0.28334      0   7.387   <1e-04 ***
+nodeofactor.antinf.1  0.30564    0.07176      0   4.259   <1e-04 ***
+nodeifactor.antinf.1 -0.15579    0.12052      0  -1.293   0.1961    
+nodematch.gruppo      0.63414    0.11443      0   5.542   <1e-04 ***
+gwesp.OTP.fixed.1     0.32589    0.06664      0   4.890   <1e-04 ***
+gwdsp.OTP.fixed.1    -0.17345    0.01911      0  -9.078   <1e-04 ***
+gwideg.fixed.1       -0.75102    0.35149      0  -2.137   0.0326 *  
+gwodeg.fixed.1       -2.74404    0.25293      0 -10.849   <1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  2774  on 7301  degrees of freedom
+ 
+AIC: 2792  BIC: 2854  (Smaller is better. MC Std. Err. = 1.167)
+
+> mod12 = ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodematch("gruppo") + gwesp(decay = 1, fixed = T) + gwdsp(decay = 1, 
++     fixed = T) + gwidegree(decay = 1, fixed = T) + gwodegree(decay = 1, 
++     fixed = T), control = control.ergm(seed = 1))
+
+> summary(mod12)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("antinf") + 
+    nodematch("gruppo") + gwesp(decay = 1, fixed = T) + gwdsp(decay = 1, 
+    fixed = T) + gwidegree(decay = 1, fixed = T) + gwodegree(decay = 1, 
+    fixed = T), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -1.71764    0.09894      0 -17.361   <1e-04 ***
+mutual                2.08000    0.29249      0   7.111   <1e-04 ***
+nodeofactor.antinf.1  0.34066    0.07239      0   4.706   <1e-04 ***
+nodematch.gruppo      0.53893    0.09590      0   5.620   <1e-04 ***
+gwesp.OTP.fixed.1     0.31412    0.06463      0   4.860   <1e-04 ***
+gwdsp.OTP.fixed.1    -0.17907    0.01853      0  -9.665   <1e-04 ***
+gwideg.fixed.1       -0.67416    0.35273      0  -1.911    0.056 .  
+gwodeg.fixed.1       -2.66983    0.24863      0 -10.738   <1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  2774  on 7302  degrees of freedom
+ 
+AIC: 2790  BIC: 2845  (Smaller is better. MC Std. Err. = 1.475)
+
+> exp(coef(mod12))
+               edges               mutual nodeofactor.antinf.1 
+          0.17948985           8.00448718           1.40587655 
+    nodematch.gruppo    gwesp.OTP.fixed.1    gwdsp.OTP.fixed.1 
+          1.71417236           1.36906057           0.83604812 
+      gwideg.fixed.1       gwodeg.fixed.1 
+          0.50958300           0.06926414 
+
+> f.decay = function(d) as.formula(paste0("net ~ edges + mutual + nodeofactor('antinf') + nodematch('gruppo') + ", 
++     "gwesp(decay = 1, fixed = T) + gwdsp(decay = 1, fixed = T) + ", 
++     "gwidegree(decay = ", d, ", fixed = T) + gwodegree(decay = ", 
++     d, ", fixed = T)"))
+
+> mod12.d05 = ergm(f.decay(0.5), control = control.ergm(seed = 1))
+
+> mod12.d2 = try(ergm(f.decay(2), control = control.ergm(seed = 1)))
+
+> mod12.d3 = try(ergm(f.decay(3), control = control.ergm(seed = 1)))
+
+> bic.d05 = BIC(mod12.d05)
+
+> decay.ok = c(d2 = !inherits(mod12.d2, "try-error"), 
++     d3 = !inherits(mod12.d3, "try-error"))
+
+> c(BIC.decay1 = BIC(mod12), BIC.decay05 = bic.d05)
+ BIC.decay1 BIC.decay05 
+    2845.16     2875.02 
+
+> decay.ok
+   d2    d3 
+FALSE FALSE 
+
+> png("output/fig_mcmc_%d.png", width = 2200, height = 1600, 
++     res = 200)
+
+> mcmc.diagnostics(mod12, which = "plots")
+
+Note: MCMC diagnostics shown here are from the last round of
+  simulation, prior to computation of final parameter estimates.
+  Because the final estimates are refinements of those used for this
+  simulation run, these diagnostics may understate model performance.
+  To directly assess the performance of the final model on in-model
+  statistics, please use the GOF command: gof(ergmFitObject,
+  GOF=~model).
+
+
+> dev.off()
+null device 
+          1 
+
+> Ym = as_adjacency_matrix(g, sparse = F)
+
+> mut = which(Ym == 1 & t(Ym) == 1 & upper.tri(Ym), 
++     arr.ind = TRUE)
+
+> J = V(g)$gruppo == "J"
+
+> c(mutue = nrow(mut), con.un.antinfettivo = sum(J[mut[, 
++     1]] | J[mut[, 2]]), tra.antinfettivi = sum(J[mut[, 1]] & 
++     J[mut[, 2]]))
+              mutue con.un.antinfettivo    tra.antinfettivi 
+                 24                  19                  13 
+
+> gruppo = as.integer(factor(V(g)$gruppo, levels = c("J", 
++     "C", "L", "N", "Altro")))
+
+> fnc = function(gs) {
++     c(reciprocita = reciprocity(gs), transitivita = transitivity(gs), 
++         sd.in = sd(degree(gs, mode = "in")), sd.out = sd(degree(gs, 
++             mode = "out")), assortativita = assortativity_nominal(gs, 
++             gruppo, directed = TRUE))
++ }
+
+> oss = fnc(g)
+
+> oss
+  reciprocita  transitivita         sd.in        sd.out assortativita 
+    0.1081081     0.1306909     3.8159432     7.2855384     0.1255115 
+
+> pval = function(sim, obs) ifelse(obs >= mean(sim), 
++     mean(sim >= obs), mean(sim <= obs))
+
+> confronto = function(sim) {
++     data.frame(osservato = round(oss, 3), media.sim = round(colMeans(sim), 
++         3), p.value = sapply(1:5, function(j) pval(sim[, j], 
++         oss[j])))
++ }
+
+> istogrammi = function(sim, file, titolo, quali = 1:5) {
++     nomi = c("reciprocità", "transitività", "sd grado entrante", 
++         "sd grado uscente", "assortatività per gruppo")
++     png(file, width = 520 * length(quali), height = 620, res = 220)
++     par(mfrow = c(1, length(quali)), mar = c(4, 2.5, 2.2, 0.5), 
++         oma = c(0, 0, 1.6, 0))
++     for (j in quali) {
++         hist(sim[, j], breaks = 30, col = "lightgray", border = "white", 
++             main = nomi[j], xlim = range(c(sim[, j], oss[j])), 
++             xlab = "", ylab = "")
++         abline(v = oss[j], col = "red", lwd = 2)
++     }
++     mtext(titolo, outer = TRUE, font = 2)
++     dev.off()
++ }
+
+> B = 1000
+
+> sim = simulate(mod12, nsim = B, seed = 1)
+
+> null.distr = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     null.distr[b, ] = fnc(asIgraph(sim[[b]]))
++ }
+
+> confronto(null.distr)
+              osservato media.sim p.value
+reciprocita       0.108     0.105   0.438
+transitivita      0.131     0.153   0.073
+sd.in             3.816     3.362   0.034
+sd.out            7.286     5.768   0.000
+assortativita     0.126     0.107   0.244
+
+> nomi = c("reciprocità", "transitività", "sd grado entrante", 
++     "sd grado uscente", "assortatività per gruppo")
+
+> png("output/fig_gof.png", width = 2600, height = 620, 
++     res = 220)
+
+> par(mfrow = c(1, 5), mar = c(4, 2.5, 2.2, 0.5), oma = c(0, 
++     0, 1.6, 0))
+
+> for (j in 1:5) {
++     hist(null.distr[, j], breaks = 30, col = "lightgray", border = "white", 
++         main = nomi[j], xlim = range(c(null.distr[, j], oss[j])), 
++         xlab = "", ylab = "")
++     abline(v = oss[j], col = "red", lwd = 2)
++ }
+
+> mtext("Reti simulate dal modello finale e valore osservato (in rosso)", 
++     outer = TRUE, font = 2)
+
+> dev.off()
+null device 
+          1 
+
+> max.out = sapply(sim, function(xx) max(degree(asIgraph(xx), 
++     mode = "out")))
+
+> max(degree(g, mode = "out"))
+[1] 45
+
+> summary(max.out)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  15.00   20.00   22.00   22.26   24.00   38.00 
+
+> sim = simulate(mod0, nsim = B, seed = 1)
+
+> sim.srg = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     sim.srg[b, ] = fnc(asIgraph(sim[[b]]))
++ }
+
+> confronto(sim.srg)
+              osservato media.sim p.value
+reciprocita       0.108     0.062   0.005
+transitivita      0.131     0.118   0.084
+sd.in             3.816     2.205   0.000
+sd.out            7.286     2.208   0.000
+assortativita     0.126    -0.011   0.000
+
+> max.out.srg = sapply(sim, function(xx) max(degree(asIgraph(xx), 
++     mode = "out")))
+
+> summary(max.out.srg)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+   9.00   10.00   11.00   11.31   12.00   17.00 
+
+> png("output/fig_srg_ergm.png", width = 2600, height = 1100, 
++     res = 220)
+
+> par(mfrow = c(2, 5), mar = c(2.2, 2.5, 2.2, 0.5), 
++     oma = c(0, 3.2, 0, 0))
+
+> for (riga in 1:2) {
++     sims = if (riga == 1) 
++         sim.srg
++     else null.distr
++     for (j in 1:5) {
++         hist(sims[, j], breaks = 30, col = c("gray75", "#8FB3C9")[riga], 
++             border = "white", main = if (riga == 1) 
++                 nomi[j]
++             else "", xlab = "", ylab = "", xlim = range(c(sim.srg[, 
++                 j], null.distr[, j], oss[j])))
++         abline(v = oss[j], col = "red", lwd = 2)
++         if (j == 1) 
++             mtext(c("SRG", "ERGM scelto")[riga], side = 2, line = 3.4, 
++                 font = 2, cex = 0.85)
++     }
++ }
+
+> dev.off()
+null device 
+          1 
+
+> set.seed(2026)
+
+> p.MLE = mean(Y, na.rm = T)
+
+> p.MLE
+[1] 0.06073871
+
+> log(p.MLE/(1 - p.MLE))
+[1] -2.738512
+
+> sim.brg = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     tmp = rbinom(n^2, 1, p.MLE)
++     Y.sim = matrix(tmp, n, n)
++     g.sim = graph_from_adjacency_matrix(Y.sim, diag = F)
++     sim.brg[b, ] = fnc(g.sim)
++ }
+
+> confronto(sim.brg)
+              osservato media.sim p.value
+reciprocita       0.108     0.060   0.000
+transitivita      0.131     0.118   0.074
+sd.in             3.816     2.193   0.000
+sd.out            7.286     2.194   0.000
+assortativita     0.126    -0.012   0.000
+
+> istogrammi(sim.brg, "output/fig_mc_brg.png", "Reti simulate da G(n, p) e valore osservato (in rosso)")
+null device 
+          1 
+
+> m = sum(Y, na.rm = TRUE)
+
+> m
+[1] 444
+
+> sim.unif = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     ones = rep(1, m)
++     zeros = rep(0, n * (n - 1) - m)
++     all = c(ones, zeros)
++     Y.sim = matrix(0, n, n)
++     Y.sim[row(Y.sim) != col(Y.sim)] = sample(all, n * (n - 1), 
++         replace = F)
++     g.sim = graph_from_adjacency_matrix(Y.sim, diag = F)
++     sim.unif[b, ] = fnc(g.sim)
++ }
+
+> confronto(sim.unif)
+              osservato media.sim p.value
+reciprocita       0.108     0.061   0.002
+transitivita      0.131     0.117   0.060
+sd.in             3.816     2.197   0.000
+sd.out            7.286     2.196   0.000
+assortativita     0.126    -0.012   0.000
+
+> y = c(Y)
+
+> rowidx = c(row(Y))
+
+> colidx = c(col(Y))
+
+> mod = glm(y ~ factor(rowidx) + factor(colidx), family = "binomial")
+
+> logLik(mod)
+'log Lik.' -1174.665 (df=171)
+
+> sum(degree(g, mode = "out") == 0)
+[1] 21
+
+> sum(degree(g, mode = "in") == 0)
+[1] 7
+
+> mu = mod$coefficients[1]
+
+> ai = c(0, mod$coefficients[2:n])
+
+> bj = c(0, mod$coefficients[(n + 1):(2 * n - 1)])
+
+> eff = data.frame(nome = V(g)$nome, k.out = degree(g, 
++     mode = "out"), a = round(ai, 2), k.in = degree(g, mode = "in"), 
++     b = round(bj, 2))
+
+> rownames(eff) = NULL
+
+> head(eff[order(-eff$a), c("nome", "k.out", "a")])
+           nome k.out     a
+15   Rifampicin    45  1.51
+14 Ketoconazole    30  0.66
+9     Efavirenz    22  0.16
+1   Fluconazole    20  0.00
+19    Ritonavir    19 -0.06
+10    Verapamil    16 -0.31
+
+> head(eff[order(-eff$b), c("nome", "k.in", "b")])
+               nome k.in    b
+68        Midazolam   24 4.16
+72      Simvastatin   16 3.42
+60     Atorvastatin   15 3.33
+25          Digoxin   13 3.08
+77 Ethinylestradiol   13 3.08
+61     Rosuvastatin   11 2.84
+
+> pij = mod$fitted.values
+
+> sim.nh = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     tmp = rbinom(n * (n - 1), 1, pij)
++     Y.sim = matrix(0, n, n)
++     Y.sim[row(Y.sim) != col(Y.sim)] = tmp
++     g.sim = graph_from_adjacency_matrix(Y.sim, diag = F)
++     sim.nh[b, ] = fnc(g.sim)
++ }
+
+> confronto(sim.nh)
+              osservato media.sim p.value
+reciprocita       0.108     0.027   0.000
+transitivita      0.131     0.188   0.000
+sd.in             3.816     4.276   0.036
+sd.out            7.286     7.533   0.251
+assortativita     0.126     0.000   0.000
+
+> istogrammi(sim.nh, "output/fig_mc_nh.png", "Reti simulate dal grafo casuale non omogeneo")
+null device 
+          1 
+
+> aRect.fnc = function(Y, k) {
++     Y1 = matrix(c(0, 1, 1, 0), 2, 2)
++     Y2 = 1 - Y1
++     n = nrow(Y)
++     for (s in 1:k) {
++         ij = sample(1:n, 4, replace = F)
++         rows = ij[1:2]
++         cols = ij[3:4]
++         Yij = Y[rows, cols]
++         if (all(Yij == Y1)) 
++             Yij = Y2
++         else if (all(Yij == Y2)) 
++             Yij = Y1
++         Y[rows, cols] = Yij
++     }
++     return(Y)
++ }
+
+> diag(Y) = 0
+
+> Y.sim = aRect.fnc(Y, 1e+05)
+
+> sum(Y != Y.sim)
+[1] 632
+
+> sim.gradi = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     Y.sim = aRect.fnc(Y.sim, 10000)
++     g.sim = graph_from_adjacency_matrix(Y.sim, diag = F)
++     sim.gradi[b, ] = fnc(g.sim)
++ }
+
+> all(rowSums(Y.sim) == rowSums(Y))
+[1] TRUE
+
+> all(colSums(Y.sim) == colSums(Y))
+[1] TRUE
+
+> confronto(sim.gradi)
+              osservato media.sim p.value
+reciprocita       0.108     0.026       0
+transitivita      0.131     0.175       0
+sd.in             3.816     3.816       1
+sd.out            7.286     7.286       1
+assortativita     0.126     0.001       0
+
+> istogrammi(sim.gradi, "output/fig_mc_gradi.png", "Reti con gli stessi gradi della rete osservata", 
++     quali = c(1, 2, 5))
+null device 
+          1 
+
+> save(oss, sim.brg, sim.unif, sim.nh, sim.gradi, eff, 
++     file = "output/grafi_casuali.RData")
+
+> mod1 = ergm(net ~ edges + sender + receiver)
+
+> summary(mod1)
+Call:
+ergm(formula = net ~ edges + sender + receiver)
+
+Maximum Likelihood Results:
+
+           Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges      -2.95143    1.06983      0  -2.759 0.005802 ** 
+sender2    -1.53296    0.51478      0  -2.978 0.002902 ** 
+sender3    -0.67377    0.42539      0  -1.584 0.113218    
+sender4    -1.74140    0.54646      0  -3.187 0.001439 ** 
+sender5    -1.19993    0.47189      0  -2.543 0.010996 *  
+sender6    -1.19526    0.47210      0  -2.532 0.011347 *  
+sender7    -0.38942    0.40542      0  -0.961 0.336788    
+sender8    -1.35704    0.49069      0  -2.766 0.005682 ** 
+sender9     0.15542    0.37964      0   0.409 0.682255    
+sender10   -0.31123    0.40017      0  -0.778 0.436713    
+sender11   -0.69295    0.42525      0  -1.629 0.103209    
+sender12   -2.29554    0.65826      0  -3.487 0.000488 ***
+sender13       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender14    0.66292    0.36657      0   1.808 0.070537 .  
+sender15    1.51250    0.36358      0   4.160  < 1e-04 ***
+sender16   -2.70662    0.77529      0  -3.491 0.000481 ***
+sender17   -0.40576    0.40499      0  -1.002 0.316389    
+sender18   -1.33184    0.49119      0  -2.711 0.006699 ** 
+sender19   -0.06433    0.38822      0  -0.166 0.868396    
+sender20   -1.96544    0.59133      0  -3.324 0.000888 ***
+sender21   -1.72377    0.54694      0  -3.152 0.001624 ** 
+sender22   -2.29772    0.65819      0  -3.491 0.000481 ***
+sender23   -1.03906    0.45726      0  -2.272 0.023065 *  
+sender24   -2.72187    0.77516      0  -3.511 0.000446 ***
+sender25       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender26   -1.35003    0.49098      0  -2.750 0.005966 ** 
+sender27   -1.34149    0.49118      0  -2.731 0.006311 ** 
+sender28   -0.56699    0.41768      0  -1.357 0.174628    
+sender29   -1.53500    0.51468      0  -2.982 0.002860 ** 
+sender30   -0.58945    0.41763      0  -1.411 0.158120    
+sender31   -2.29317    0.65832      0  -3.483 0.000495 ***
+sender32   -1.53500    0.51468      0  -2.982 0.002860 ** 
+sender33   -1.98502    0.59100      0  -3.359 0.000783 ***
+sender34   -2.72663    0.77505      0  -3.518 0.000435 ***
+sender35   -1.18391    0.47239      0  -2.506 0.012203 *  
+sender36   -0.69295    0.42525      0  -1.629 0.103209    
+sender37   -3.43886    1.04970      0  -3.276 0.001053 ** 
+sender38   -3.43608    1.04973      0  -3.273 0.001063 ** 
+sender39   -1.34733    0.49106      0  -2.744 0.006075 ** 
+sender40   -0.68670    0.42540      0  -1.614 0.106479    
+sender41   -2.72663    0.77505      0  -3.518 0.000435 ***
+sender42   -1.73728    0.54663      0  -3.178 0.001482 ** 
+sender43   -1.35704    0.49069      0  -2.766 0.005682 ** 
+sender44   -1.98710    0.59092      0  -3.363 0.000772 ***
+sender45   -2.72187    0.77516      0  -3.511 0.000446 ***
+sender46   -1.98029    0.59115      0  -3.350 0.000808 ***
+sender47   -2.72663    0.77505      0  -3.518 0.000435 ***
+sender48   -2.72663    0.77505      0  -3.518 0.000435 ***
+sender49   -1.97766    0.59122      0  -3.345 0.000823 ***
+sender50   -3.44144    1.04966      0  -3.279 0.001043 ** 
+sender51   -2.29554    0.65826      0  -3.487 0.000488 ***
+sender52   -2.72187    0.77516      0  -3.511 0.000446 ***
+sender53   -1.18695    0.47234      0  -2.513 0.011974 *  
+sender54   -3.43886    1.04970      0  -3.276 0.001053 ** 
+sender55   -2.72663    0.77505      0  -3.518 0.000435 ***
+sender56   -3.44382    1.04961      0  -3.281 0.001034 ** 
+sender57   -3.44382    1.04961      0  -3.281 0.001034 ** 
+sender58   -3.44382    1.04961      0  -3.281 0.001034 ** 
+sender59   -3.44382    1.04961      0  -3.281 0.001034 ** 
+sender60   -1.69471    0.54634      0  -3.102 0.001923 ** 
+sender61   -3.42283    1.04978      0  -3.261 0.001112 ** 
+sender62   -2.29317    0.65832      0  -3.483 0.000495 ***
+sender63   -3.44144    1.04966      0  -3.279 0.001043 ** 
+sender64   -3.44144    1.04966      0  -3.279 0.001043 ** 
+sender65   -3.43310    1.04976      0  -3.270 0.001074 ** 
+sender66   -3.43886    1.04970      0  -3.276 0.001053 ** 
+sender67   -3.44144    1.04966      0  -3.279 0.001043 ** 
+sender68       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender69       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender70       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender71       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender72       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender73       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender74       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender75       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender76       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender77       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender78       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender79       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender80       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender81       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender82       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender83       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender84       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender85       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender86       -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver2  -0.04025    1.45970      0  -0.028 0.978000    
+receiver3   2.58688    1.10639      0   2.338 0.019380 *  
+receiver4      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver5      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver6   0.71927    1.27520      0   0.564 0.572722    
+receiver7   2.05178    1.13255      0   1.812 0.070042 .  
+receiver8      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver9   1.56998    1.17031      0   1.342 0.179756    
+receiver10  1.20639    1.20687      0   1.000 0.317501    
+receiver11  1.19357    1.20674      0   0.989 0.322620    
+receiver12  1.16962    1.20615      0   0.970 0.332189    
+receiver13  2.20663    1.12074      0   1.969 0.048964 *  
+receiver14  0.80056    1.27488      0   0.628 0.530039    
+receiver15     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver16  2.70254    1.10071      0   2.455 0.014078 *  
+receiver17 -0.01693    1.46032      0  -0.012 0.990747    
+receiver18  2.57035    1.10630      0   2.323 0.020159 *  
+receiver19  1.55905    1.17046      0   1.332 0.182861    
+receiver20  2.56021    1.10613      0   2.315 0.020636 *  
+receiver21  2.22148    1.12115      0   1.981 0.047543 *  
+receiver22  0.70772    1.27482      0   0.555 0.578791    
+receiver23  2.23414    1.12135      0   1.992 0.046331 *  
+receiver24  1.78120    1.14734      0   1.552 0.120552    
+receiver25  3.08480    1.08967      0   2.831 0.004641 ** 
+receiver26  1.17943    1.20645      0   0.978 0.328270    
+receiver27  2.02624    1.13237      0   1.789 0.073554 .  
+receiver28  2.73995    1.10109      0   2.488 0.012832 *  
+receiver29     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver30  1.19665    1.20678      0   0.992 0.321391    
+receiver31  1.51031    1.16991      0   1.291 0.196716    
+receiver32     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver33  0.70985    1.27490      0   0.557 0.577670    
+receiver34  1.16738    1.20607      0   0.968 0.333083    
+receiver35  2.02932    1.13243      0   1.792 0.073131 .  
+receiver36  1.19357    1.20674      0   0.989 0.322620    
+receiver37  2.00895    1.13194      0   1.775 0.075933 .  
+receiver38  2.20947    1.12083      0   1.971 0.048692 *  
+receiver39  1.52081    1.17019      0   1.300 0.193731    
+receiver40  1.81029    1.14791      0   1.577 0.114790    
+receiver41  1.16738    1.20607      0   0.968 0.333083    
+receiver42  0.71207    1.27497      0   0.559 0.576502    
+receiver43     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver44 -0.04438    1.45955      0  -0.030 0.975743    
+receiver45  1.78120    1.14734      0   1.552 0.120552    
+receiver46  1.51281    1.16998      0   1.293 0.196003    
+receiver47  1.16738    1.20607      0   0.968 0.333083    
+receiver48  1.16738    1.20607      0   0.968 0.333083    
+receiver49  1.78650    1.14750      0   1.557 0.119503    
+receiver50  1.77868    1.14726      0   1.550 0.121053    
+receiver51  1.16962    1.20615      0   0.970 0.332189    
+receiver52  1.78120    1.14734      0   1.552 0.120552    
+receiver53  1.79792    1.14776      0   1.566 0.117240    
+receiver54  2.00895    1.13194      0   1.775 0.075933 .  
+receiver55  1.16738    1.20607      0   0.968 0.333083    
+receiver56  1.50555    1.16975      0   1.287 0.198070    
+receiver57  1.50555    1.16975      0   1.287 0.198070    
+receiver58  1.50555    1.16975      0   1.287 0.198070    
+receiver59  1.50555    1.16975      0   1.287 0.198070    
+receiver60  3.33429    1.08549      0   3.072 0.002128 ** 
+receiver61  2.83725    1.09633      0   2.588 0.009655 ** 
+receiver62  1.51031    1.16991      0   1.291 0.196716    
+receiver63  1.77868    1.14726      0   1.550 0.121053    
+receiver64  1.77868    1.14726      0   1.550 0.121053    
+receiver65  2.38816    1.11243      0   2.147 0.031810 *  
+receiver66  2.00895    1.13194      0   1.775 0.075933 .  
+receiver67  1.77868    1.14726      0   1.550 0.121053    
+receiver68  4.16260    1.07499      0   3.872 0.000108 ***
+receiver69  2.20663    1.12074      0   1.969 0.048964 *  
+receiver70  1.77624    1.14718      0   1.548 0.121536    
+receiver71  2.20663    1.12074      0   1.969 0.048964 *  
+receiver72  3.41761    1.08313      0   3.155 0.001603 ** 
+receiver73  2.00631    1.13185      0   1.773 0.076295 .  
+receiver74  1.77624    1.14718      0   1.548 0.121536    
+receiver75  1.77624    1.14718      0   1.548 0.121536    
+receiver76  1.77624    1.14718      0   1.548 0.121536    
+receiver77  3.08480    1.08967      0   2.831 0.004641 ** 
+receiver78  2.38510    1.11234      0   2.144 0.032014 *  
+receiver79  2.00631    1.13185      0   1.773 0.076295 .  
+receiver80  1.77624    1.14718      0   1.548 0.121536    
+receiver81  2.00631    1.13185      0   1.773 0.076295 .  
+receiver82  2.00631    1.13185      0   1.773 0.076295 .  
+receiver83  2.00631    1.13185      0   1.773 0.076295 .  
+receiver84  1.77624    1.14718      0   1.548 0.121536    
+receiver85  2.00631    1.13185      0   1.773 0.076295 .  
+receiver86  1.77624    1.14718      0   1.548 0.121536    
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  2349  on 7139  degrees of freedom
+ 
+AIC: 2635  BIC: 3569  (Smaller is better. MC Std. Err. = 0)
+Warnings:
+
+ * The following terms have infinite coefficient estimates due to an
+   extreme sufficient statistic:
+
+   sender13, sender25, sender68, sender69, sender70, sender71,
+   sender72, sender73, sender74, sender75, sender76, sender77,
+   sender78, sender79, sender80, sender81, sender82, sender83,
+   sender84, sender85, sender86, receiver4, receiver5, receiver8,
+   receiver15, receiver29, receiver32, receiver43
+
+> sum(is.infinite(coef(mod1)))
+[1] 28
+
+> BIC(mod0, mod1)
+      df      BIC
+mod0   1 3356.808
+mod1 143 3569.474
+
+> AIC(mod0, mod1)
+      df      AIC
+mod0   1 3349.911
+mod1 143 2635.330
+
+> mod1.2 = ergm(net ~ edges + receiver)
+
+> summary(mod1.2)
+Call:
+ergm(formula = net ~ edges + receiver)
+
+Maximum Likelihood Results:
+
+             Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges      -4.431e+00  1.006e+00      0  -4.405  < 1e-04 ***
+receiver2   4.816e-14  1.423e+00      0   0.000  1.00000    
+receiver3   2.297e+00  1.066e+00      0   2.155  0.03114 *  
+receiver4        -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver5        -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver6   7.051e-01  1.234e+00      0   0.571  0.56784    
+receiver7   1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver8        -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver9   1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver10  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver11  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver12  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver13  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver14  7.051e-01  1.234e+00      0   0.571  0.56784    
+receiver15       -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver16  2.416e+00  1.061e+00      0   2.278  0.02275 *  
+receiver17  4.634e-14  1.423e+00      0   0.000  1.00000    
+receiver18  2.297e+00  1.066e+00      0   2.155  0.03114 *  
+receiver19  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver20  2.297e+00  1.066e+00      0   2.155  0.03114 *  
+receiver21  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver22  7.051e-01  1.234e+00      0   0.571  0.56784    
+receiver23  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver24  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver25  2.719e+00  1.050e+00      0   2.589  0.00961 ** 
+receiver26  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver27  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver28  2.416e+00  1.061e+00      0   2.278  0.02275 *  
+receiver29       -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver30  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver31  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver32       -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver33  7.051e-01  1.234e+00      0   0.571  0.56784    
+receiver34  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver35  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver36  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver37  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver38  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver39  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver40  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver41  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver42  7.051e-01  1.234e+00      0   0.571  0.56784    
+receiver43       -Inf  0.000e+00      0    -Inf  < 1e-04 ***
+receiver44  4.860e-14  1.423e+00      0   0.000  1.00000    
+receiver45  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver46  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver47  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver48  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver49  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver50  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver51  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver52  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver53  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver54  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver55  1.123e+00  1.165e+00      0   0.964  0.33519    
+receiver56  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver57  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver58  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver59  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver60  2.890e+00  1.045e+00      0   2.765  0.00569 ** 
+receiver61  2.525e+00  1.057e+00      0   2.390  0.01687 *  
+receiver62  1.423e+00  1.129e+00      0   1.260  0.20753    
+receiver63  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver64  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver65  2.166e+00  1.072e+00      0   2.020  0.04334 *  
+receiver66  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver67  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver68  3.498e+00  1.034e+00      0   3.382  0.00072 ***
+receiver69  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver70  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver71  2.020e+00  1.080e+00      0   1.870  0.06155 .  
+receiver72  2.969e+00  1.043e+00      0   2.846  0.00443 ** 
+receiver73  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver74  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver75  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver76  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver77  2.719e+00  1.050e+00      0   2.589  0.00961 ** 
+receiver78  2.166e+00  1.072e+00      0   2.020  0.04334 *  
+receiver79  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver80  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver81  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver82  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver83  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver84  1.658e+00  1.106e+00      0   1.499  0.13396    
+receiver85  1.853e+00  1.091e+00      0   1.698  0.08951 .  
+receiver86  1.658e+00  1.106e+00      0   1.499  0.13396    
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3105  on 7224  degrees of freedom
+ 
+AIC: 3263  BIC: 3801  (Smaller is better. MC Std. Err. = 0)
+Warnings:
+
+ * The following terms have infinite coefficient estimates due to an
+   extreme sufficient statistic:
+
+   receiver4, receiver5, receiver8, receiver15, receiver29, receiver32,
+   receiver43
+
+> sum(is.infinite(coef(mod1.2)))
+[1] 7
+
+> AIC(mod0, mod1.2)
+       df      AIC
+mod0    1 3349.911
+mod1.2 79 3262.628
+
+> BIC(mod0, mod1.2)
+       df      BIC
+mod0    1 3356.808
+mod1.2 79 3800.784
+
+> mod2 = ergm(net ~ edges + sender + receiver + mutual, 
++     control = control.ergm(seed = 1, MCMLE.effectiveSize = NULL))
+
+> summary(mod2)
+Call:
+ergm(formula = net ~ edges + sender + receiver + mutual, control = control.ergm(seed = 1, 
+    MCMLE.effectiveSize = NULL))
+
+Monte Carlo Maximum Likelihood Results:
+
+           Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges      -3.54776    1.04360      0  -3.400 0.000675 ***
+sender2    -1.56957    0.53300      0  -2.945 0.003232 ** 
+sender3    -0.97296    0.44312      0  -2.196 0.028111 *  
+sender4    -1.74645    0.55846      0  -3.127 0.001764 ** 
+sender5    -1.19689    0.47954      0  -2.496 0.012563 *  
+sender6    -1.27142    0.48389      0  -2.627 0.008602 ** 
+sender7    -0.56700    0.41982      0  -1.351 0.176834    
+sender8    -1.35295    0.50822      0  -2.662 0.007764 ** 
+sender9     0.06186    0.39079      0   0.158 0.874220    
+sender10   -0.39771    0.41442      0  -0.960 0.337222    
+sender11   -0.78308    0.43294      0  -1.809 0.070492 .  
+sender12   -2.43179    0.67243      0  -3.616 0.000299 ***
+sender13       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender14    0.64972    0.38166      0   1.702 0.088689 .  
+sender15    1.57209    0.37672      0   4.173  < 1e-04 ***
+sender16   -3.12581    0.77613      0  -4.027  < 1e-04 ***
+sender17   -0.42549    0.42156      0  -1.009 0.312817    
+sender18   -1.65704    0.51055      0  -3.246 0.001172 ** 
+sender19   -0.15977    0.40126      0  -0.398 0.690503    
+sender20   -2.32021    0.60822      0  -3.815 0.000136 ***
+sender21   -1.99284    0.55684      0  -3.579 0.000345 ***
+sender22   -2.37757    0.66509      0  -3.575 0.000350 ***
+sender23   -1.29072    0.46966      0  -2.748 0.005992 ** 
+sender24   -2.91850    0.79278      0  -3.681 0.000232 ***
+sender25       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender26   -1.45296    0.50049      0  -2.903 0.003695 ** 
+sender27   -1.54978    0.49869      0  -3.108 0.001885 ** 
+sender28   -0.88268    0.43763      0  -2.017 0.043699 *  
+sender29   -1.53547    0.52756      0  -2.911 0.003608 ** 
+sender30   -0.67957    0.42880      0  -1.585 0.113009    
+sender31   -2.44716    0.67702      0  -3.615 0.000301 ***
+sender32   -1.53791    0.52563      0  -2.926 0.003435 ** 
+sender33   -2.06600    0.59838      0  -3.453 0.000555 ***
+sender34   -2.87455    0.78378      0  -3.668 0.000245 ***
+sender35   -1.37806    0.49088      0  -2.807 0.004995 ** 
+sender36   -0.78284    0.44000      0  -1.779 0.075209 .  
+sender37   -3.70718    1.04789      0  -3.538 0.000404 ***
+sender38   -3.74618    1.04109      0  -3.598 0.000320 ***
+sender39   -1.50345    0.50873      0  -2.955 0.003123 ** 
+sender40   -0.84507    0.44146      0  -1.914 0.055587 .  
+sender41   -2.84527    0.79044      0  -3.600 0.000319 ***
+sender42   -1.80801    0.56197      0  -3.217 0.001294 ** 
+sender43   -1.35785    0.50542      0  -2.687 0.007218 ** 
+sender44   -2.03269    0.59607      0  -3.410 0.000649 ***
+sender45   -2.93446    0.79043      0  -3.712 0.000205 ***
+sender46   -2.14392    0.60063      0  -3.569 0.000358 ***
+sender47   -2.84704    0.79134      0  -3.598 0.000321 ***
+sender48   -2.86291    0.77714      0  -3.684 0.000230 ***
+sender49   -2.17013    0.60266      0  -3.601 0.000317 ***
+sender50   -3.63972    1.07780      0  -3.377 0.000733 ***
+sender51   -2.42100    0.67489      0  -3.587 0.000334 ***
+sender52   -2.93112    0.79024      0  -3.709 0.000208 ***
+sender53   -1.35607    0.48289      0  -2.808 0.004981 ** 
+sender54   -3.69535    1.06769      0  -3.461 0.000538 ***
+sender55   -2.84062    0.80244      0  -3.540 0.000400 ***
+sender56   -3.57806    1.05336      0  -3.397 0.000682 ***
+sender57   -3.61941    1.07139      0  -3.378 0.000730 ***
+sender58   -3.59767    1.05592      0  -3.407 0.000656 ***
+sender59   -3.62109    1.06205      0  -3.410 0.000651 ***
+sender60   -2.25263    0.56685      0  -3.974  < 1e-04 ***
+sender61   -3.85101    1.07369      0  -3.587 0.000335 ***
+sender62   -2.45514    0.67005      0  -3.664 0.000248 ***
+sender63   -3.65538    1.06574      0  -3.430 0.000604 ***
+sender64   -3.66689    1.05708      0  -3.469 0.000523 ***
+sender65   -3.76542    1.05155      0  -3.581 0.000343 ***
+sender66   -3.68517    1.08655      0  -3.392 0.000695 ***
+sender67   -3.66510    1.04789      0  -3.498 0.000469 ***
+sender68       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender69       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender70       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender71       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender72       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender73       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender74       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender75       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender76       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender77       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender78       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender79       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender80       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender81       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender82       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender83       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender84       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender85       -Inf    0.00000      0    -Inf  < 1e-04 ***
+sender86       -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver2   0.42454    1.45205      0   0.292 0.770001    
+receiver3   2.85986    1.10549      0   2.587 0.009683 ** 
+receiver4      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver5      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver6   1.09060    1.27222      0   0.857 0.391312    
+receiver7   2.22218    1.12988      0   1.967 0.049213 *  
+receiver8      -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver9   1.50770    1.16235      0   1.297 0.194592    
+receiver10  1.33015    1.19050      0   1.117 0.263863    
+receiver11  1.43892    1.20105      0   1.198 0.230894    
+receiver12  1.76308    1.20201      0   1.467 0.142437    
+receiver13  2.93173    1.11763      0   2.623 0.008712 ** 
+receiver14  0.50226    1.25906      0   0.399 0.689956    
+receiver15     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver16  3.35491    1.09899      0   3.053 0.002268 ** 
+receiver17  0.15133    1.45399      0   0.104 0.917106    
+receiver18  3.03525    1.10500      0   2.747 0.006017 ** 
+receiver19  1.60007    1.16724      0   1.371 0.170433    
+receiver20  3.13260    1.10929      0   2.824 0.004743 ** 
+receiver21  2.75269    1.13107      0   2.434 0.014945 *  
+receiver22  1.28740    1.27923      0   1.006 0.314229    
+receiver23  2.62820    1.12217      0   2.342 0.019177 *  
+receiver24  2.41253    1.15160      0   2.095 0.036176 *  
+receiver25  3.81320    1.09233      0   3.491 0.000481 ***
+receiver26  1.60351    1.20300      0   1.333 0.182558    
+receiver27  2.47226    1.12629      0   2.195 0.028160 *  
+receiver28  3.00390    1.09975      0   2.731 0.006306 ** 
+receiver29     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver30  1.41351    1.20741      0   1.171 0.241719    
+receiver31  2.08680    1.16650      0   1.789 0.073624 .  
+receiver32     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver33  1.24542    1.27402      0   0.978 0.328295    
+receiver34  1.79560    1.21194      0   1.482 0.138450    
+receiver35  2.43974    1.12840      0   2.162 0.030609 *  
+receiver36  1.43471    1.19873      0   1.197 0.231359    
+receiver37  2.68084    1.13895      0   2.354 0.018583 *  
+receiver38  2.89142    1.11957      0   2.583 0.009805 ** 
+receiver39  1.93606    1.16230      0   1.666 0.095770 .  
+receiver40  2.07430    1.15173      0   1.801 0.071699 .  
+receiver41  1.78057    1.21733      0   1.463 0.143555    
+receiver42  1.20803    1.27718      0   0.946 0.344221    
+receiver43     -Inf    0.00000      0    -Inf  < 1e-04 ***
+receiver44  0.47748    1.45770      0   0.328 0.743244    
+receiver45  2.40835    1.14454      0   2.104 0.035361 *  
+receiver46  2.07386    1.17146      0   1.770 0.076672 .  
+receiver47  1.79956    1.21767      0   1.478 0.139443    
+receiver48  1.78245    1.20515      0   1.479 0.139133    
+receiver49  2.34488    1.14999      0   2.039 0.041446 *  
+receiver50  2.45207    1.14236      0   2.147 0.031833 *  
+receiver51  1.74883    1.20433      0   1.452 0.146470    
+receiver52  2.39450    1.15076      0   2.081 0.037453 *  
+receiver53  2.19552    1.14852      0   1.912 0.055926 .  
+receiver54  2.67651    1.13246      0   2.363 0.018106 *  
+receiver55  1.77584    1.20241      0   1.477 0.139703    
+receiver56  2.17698    1.16369      0   1.871 0.061380 .  
+receiver57  2.17114    1.17054      0   1.855 0.063623 .  
+receiver58  2.16138    1.17065      0   1.846 0.064847 .  
+receiver59  2.16725    1.17398      0   1.846 0.064882 .  
+receiver60  3.90073    1.08758      0   3.587 0.000335 ***
+receiver61  3.52110    1.09948      0   3.203 0.001362 ** 
+receiver62  2.10381    1.17474      0   1.791 0.073314 .  
+receiver63  2.45435    1.14941      0   2.135 0.032735 *  
+receiver64  2.44856    1.15268      0   2.124 0.033650 *  
+receiver65  3.06643    1.11318      0   2.755 0.005875 ** 
+receiver66  2.67977    1.13339      0   2.364 0.018061 *  
+receiver67  2.43622    1.15707      0   2.106 0.035247 *  
+receiver68  4.90106    1.07367      0   4.565  < 1e-04 ***
+receiver69  2.92701    1.12211      0   2.608 0.009094 ** 
+receiver70  2.49450    1.14576      0   2.177 0.029468 *  
+receiver71  2.91889    1.12725      0   2.589 0.009614 ** 
+receiver72  4.15814    1.09264      0   3.806 0.000141 ***
+receiver73  2.71560    1.13389      0   2.395 0.016623 *  
+receiver74  2.48011    1.15240      0   2.152 0.031388 *  
+receiver75  2.48340    1.15236      0   2.155 0.031158 *  
+receiver76  2.49385    1.14129      0   2.185 0.028880 *  
+receiver77  3.80643    1.08932      0   3.494 0.000475 ***
+receiver78  3.10563    1.11447      0   2.787 0.005325 ** 
+receiver79  2.71337    1.13464      0   2.391 0.016784 *  
+receiver80  2.49628    1.15729      0   2.157 0.031006 *  
+receiver81  2.71056    1.12594      0   2.407 0.016067 *  
+receiver82  2.71435    1.13536      0   2.391 0.016814 *  
+receiver83  2.71877    1.12857      0   2.409 0.015994 *  
+receiver84  2.48681    1.14743      0   2.167 0.030213 *  
+receiver85  2.70692    1.13300      0   2.389 0.016887 *  
+receiver86  2.47416    1.14432      0   2.162 0.030608 *  
+mutual      2.29762    0.31296      0   7.341  < 1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  2303  on 7138  degrees of freedom
+ 
+AIC: 2591  BIC: 3584  (Smaller is better. MC Std. Err. = 0.153)
+Warnings:
+
+ * The following terms have infinite coefficient estimates due to an
+   extreme sufficient statistic:
+
+   sender13, sender25, sender68, sender69, sender70, sender71,
+   sender72, sender73, sender74, sender75, sender76, sender77,
+   sender78, sender79, sender80, sender81, sender82, sender83,
+   sender84, sender85, sender86, receiver4, receiver5, receiver8,
+   receiver15, receiver29, receiver32, receiver43
+
+> sum(is.infinite(coef(mod2)))
+[1] 28
+
+> exp(coef(mod2)["mutual"])
+  mutual 
+9.950434 
+
+> sim = simulate(mod2, nsim = B, seed = 1)
+
+> sim.p1 = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     sim.p1[b, ] = fnc(asIgraph(sim[[b]]))
++ }
+
+> confronto(sim.p1)
+              osservato media.sim p.value
+reciprocita       0.108     0.108   0.474
+transitivita      0.131     0.166   0.007
+sd.in             3.816     4.265   0.051
+sd.out            7.286     7.543   0.243
+assortativita     0.126    -0.002   0.000
+
+> mod4 = ergm(net ~ edges + mutual, control = control.ergm(seed = 1))
+
+> summary(mod4)
+Call:
+ergm(formula = net ~ edges + mutual, control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+       Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges  -2.79086    0.05473      0 -50.996  < 1e-04 ***
+mutual  0.66999    0.23717      0   2.825  0.00473 ** 
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3340  on 7308  degrees of freedom
+ 
+AIC: 3344  BIC: 3358  (Smaller is better. MC Std. Err. = 0.3359)
+
+> BIC(mod0, mod4)
+     df      BIC
+mod0  1 3356.808
+mod4  2 3358.239
+
+> AIC(mod0, mod4)
+     df      AIC
+mod0  1 3349.911
+mod4  2 3344.445
+
+> mcmc.diagnostics(mod4)
+Sample statistics summary:
+
+Iterations = 34816:671744
+Thinning interval = 2048 
+Number of chains = 1 
+Sample size per chain = 312 
+
+1. Empirical mean and standard deviation for each variable,
+   plus standard error of the mean:
+
+         Mean     SD Naive SE Time-series SE
+edges  -1.679 19.766   1.1190         1.1190
+mutual -0.234  4.563   0.2583         0.3081
+
+2. Quantiles for each variable:
+
+         2.5%    25%  50%   75%  97.5%
+edges  -37.22 -15.25 -2.5 11.25 36.225
+mutual  -9.00  -4.00  0.0  3.00  9.225
+
+
+Are sample statistics significantly different from observed?
+                edges     mutual    (Omni)
+diff.      -1.6794872 -0.2339744        NA
+test stat. -1.5008312 -0.7593744 2.0040372
+P-val.      0.1333992  0.4476286 0.3700518
+
+Sample statistics cross-correlations:
+           edges    mutual
+edges  1.0000000 0.3738292
+mutual 0.3738292 1.0000000
+
+Sample statistics auto-correlation:
+Chain 1 
+                 edges       mutual
+Lag 0      1.000000000  1.000000000
+Lag 2048   0.055733717  0.172829085
+Lag 4096  -0.041698868  0.001252094
+Lag 6144  -0.030273111 -0.049678241
+Lag 8192   0.006036742  0.058369927
+Lag 10240  0.041301923 -0.001588924
+
+Sample statistics burn-in diagnostic (Geweke):
+Chain 1 
+
+Fraction in 1st window = 0.1
+Fraction in 2nd window = 0.5 
+
+     edges     mutual 
+ 0.9279237 -2.1976171 
+
+Individual P-values (lower = worse):
+    edges    mutual 
+0.3534472 0.0279764 
+Joint P-value (lower = worse):  0.04362741 
+
+Note: MCMC diagnostics shown here are from the last round of
+  simulation, prior to computation of final parameter estimates.
+  Because the final estimates are refinements of those used for this
+  simulation run, these diagnostics may understate model performance.
+  To directly assess the performance of the final model on in-model
+  statistics, please use the GOF command: gof(ergmFitObject,
+  GOF=~model).
+
+
+> table(net %v% "gruppo")
+
+Altro     C     J     L     N 
+   19    18    30    11     8 
+
+> mod5 = ergm(net ~ edges + mutual + nodefactor("gruppo") + 
++     nodematch("gruppo"), control = control.ergm(seed = 1))
+
+> summary(mod5)
+Call:
+ergm(formula = net ~ edges + mutual + nodefactor("gruppo") + 
+    nodematch("gruppo"), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                    Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -3.6011     0.1708      0 -21.090  < 1e-04 ***
+mutual                0.4788     0.2328      0   2.057 0.039671 *  
+nodefactor.gruppo.C   0.3357     0.1150      0   2.920 0.003499 ** 
+nodefactor.gruppo.J   0.6138     0.1081      0   5.676  < 1e-04 ***
+nodefactor.gruppo.L   0.1178     0.1452      0   0.811 0.417258    
+nodefactor.gruppo.N   0.2715     0.1527      0   1.778 0.075348 .  
+nodematch.gruppo      0.4028     0.1112      0   3.622 0.000293 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3254  on 7303  degrees of freedom
+ 
+AIC: 3268  BIC: 3317  (Smaller is better. MC Std. Err. = 0.2175)
+
+> mod6 = ergm(net ~ edges + mutual + nodeofactor("gruppo") + 
++     nodeifactor("gruppo") + nodematch("gruppo"), control = control.ergm(seed = 1))
+
+> summary(mod6)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("gruppo") + 
+    nodeifactor("gruppo") + nodematch("gruppo"), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -3.88808    0.17760      0 -21.893  < 1e-04 ***
+mutual                0.80392    0.25159      0   3.195  0.00140 ** 
+nodeofactor.gruppo.C  0.63235    0.20732      0   3.050  0.00229 ** 
+nodeofactor.gruppo.J  1.67347    0.17903      0   9.347  < 1e-04 ***
+nodeofactor.gruppo.L  0.17623    0.26044      0   0.677  0.49861    
+nodeofactor.gruppo.N  0.65353    0.26530      0   2.463  0.01376 *  
+nodeifactor.gruppo.C  0.12933    0.14719      0   0.879  0.37957    
+nodeifactor.gruppo.J -0.60513    0.16030      0  -3.775  0.00016 ***
+nodeifactor.gruppo.L  0.10760    0.17549      0   0.613  0.53977    
+nodeifactor.gruppo.N  0.07934    0.19178      0   0.414  0.67909    
+nodematch.gruppo      0.72149    0.12570      0   5.740  < 1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3112  on 7299  degrees of freedom
+ 
+AIC: 3134  BIC: 3210  (Smaller is better. MC Std. Err. = 0.3123)
+
+> mod7 = ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo"), control = control.ergm(seed = 1))
+
+> summary(mod7)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("antinf") + 
+    nodeifactor("antinf") + nodematch("gruppo"), control = control.ergm(seed = 1))
+
+Monte Carlo Maximum Likelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -3.43534    0.08953      0 -38.371  < 1e-04 ***
+mutual                0.81335    0.23554      0   3.453 0.000554 ***
+nodeofactor.antinf.1  1.30102    0.10882      0  11.956  < 1e-04 ***
+nodeifactor.antinf.1 -0.67900    0.13997      0  -4.851  < 1e-04 ***
+nodematch.gruppo      0.71219    0.12486      0   5.704  < 1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+     Null Deviance: 10134  on 7310  degrees of freedom
+ Residual Deviance:  3128  on 7305  degrees of freedom
+ 
+AIC: 3138  BIC: 3172  (Smaller is better. MC Std. Err. = 0.3244)
+
+> BIC(mod4, mod5, mod6, mod7)
+     df      BIC
+mod4  2 3358.239
+mod5  7 3316.505
+mod6 11 3210.330
+mod7  5 3172.097
+
+> AIC(mod4, mod5, mod6, mod7)
+     df      AIC
+mod4  2 3344.445
+mod5  7 3268.226
+mod6 11 3134.463
+mod7  5 3137.612
+
+> sim = simulate(mod7, nsim = B, seed = 1)
+
+> sim.mod7 = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     sim.mod7[b, ] = fnc(asIgraph(sim[[b]]))
++ }
+
+> confronto(sim.mod7)
+              osservato media.sim p.value
+reciprocita       0.108     0.107   0.461
+transitivita      0.131     0.130   0.483
+sd.in             3.816     2.215   0.000
+sd.out            7.286     3.910   0.000
+assortativita     0.126     0.123   0.477
+
+> mod8 = try(ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo") + istar(2) + 
++     ostar(2) + triangle, control = control.ergm(seed = 1)))
+
+> mod9 = try(ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo") + istar(2) + 
++     ostar(2), control = control.ergm(seed = 1)))
+
+> mod9.mple = ergm(net ~ edges + mutual + nodeofactor("antinf") + 
++     nodeifactor("antinf") + nodematch("gruppo") + istar(2) + 
++     ostar(2), estimate = "MPLE")
+
+> summary(mod9.mple)
+Call:
+ergm(formula = net ~ edges + mutual + nodeofactor("antinf") + 
+    nodeifactor("antinf") + nodematch("gruppo") + istar(2) + 
+    ostar(2), estimate = "MPLE")
+
+Maximum Pseudolikelihood Results:
+
+                     Estimate Std. Error MCMC % z value Pr(>|z|)    
+edges                -4.67545    0.13204      0 -35.409  < 1e-04 ***
+mutual                1.39633    0.18246      0   7.653  < 1e-04 ***
+nodeofactor.antinf.1  0.43431    0.12661      0   3.430 0.000603 ***
+nodeifactor.antinf.1 -0.54730    0.14320      0  -3.822 0.000132 ***
+nodematch.gruppo      0.73166    0.13129      0   5.573  < 1e-04 ***
+istar2                0.12895    0.01077      0  11.973  < 1e-04 ***
+ostar2                0.09975    0.00562      0  17.747  < 1e-04 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Warning:  The standard errors are based on naive pseudolikelihood and are suspect. Set control.ergm$MPLE.covariance.method='Godambe' for a simulation-based approximation of the standard errors.
+
+     Null Pseudo-deviance: 10134  on 7310  degrees of freedom
+ Residual Pseudo-deviance:  2673  on 7303  degrees of freedom
+ 
+AIC: 2687  BIC: 2735  (Smaller is better. MC Std. Err. = 0)
+
+> traccia = simulate(mod9.mple, nsim = 300, seed = 1, 
++     output = "stats", control = control.simulate.ergm(MCMC.burnin = 0, 
++         MCMC.interval = 2000))
+
+> traccia[c(1, 25, 50, 100, 300), "edges"]
+[1]  444  524 6755 7310 7310
+
+> png("output/fig_degenerazione.png", width = 1700, 
++     height = 950, res = 220)
+
+> par(mar = c(4.2, 4.5, 1, 1))
+
+> plot(2 * (1:300), traccia[, "edges"], type = "l", 
++     lwd = 2, col = "#1F5F8B", ylim = c(0, max(traccia[, "edges"])), 
++     xlab = "passi della catena (migliaia)", ylab = "numero di archi")
+
+> abline(h = ecount(g), lty = 2, col = "red")
+
+> dev.off()
+pdf 
+  2 
+
+> sim = simulate(sc.d1, nsim = B, seed = 1)
+
+> sim.sc = matrix(NA, B, 5)
+
+> for (b in 1:B) {
++     sim.sc[b, ] = fnc(asIgraph(sim[[b]]))
++ }
+
+> confronto(sim.sc)
+              osservato media.sim p.value
+reciprocita       0.108     0.106   0.434
+transitivita      0.131     0.151   0.062
+sd.in             3.816     3.389   0.069
+sd.out            7.286     5.460   0.000
+assortativita     0.126    -0.008   0.000
+
+> BIC(mod0, mod4, mod5, mod6, mod7, mod10, mod11, mod12)
+      df      BIC
+mod0   1 3356.808
+mod4   2 3358.239
+mod5   7 3316.505
+mod6  11 3210.330
+mod7   5 3172.097
+mod10  7 2933.314
+mod11  9 2853.966
+mod12  8 2845.160
+
+> AIC(mod0, mod4, mod5, mod6, mod7, mod10, mod11, mod12)
+      df      AIC
+mod0   1 3349.911
+mod4   2 3344.445
+mod5   7 3268.226
+mod6  11 3134.463
+mod7   5 3137.612
+mod10  7 2885.035
+mod11  9 2791.893
+mod12  8 2789.984
+
+> save(mod0, mod1, mod1.2, mod2, sim.p1, mod4, mod5, 
++     mod6, mod7, mod9.mple, sc.l2, sc.d1, mod10, mod11, mod12, 
++     traccia, oss, null.distr, max.out, sim.mod7, sim.sc, sim.srg, 
++     max.out.srg, bic.d05, decay.ok, file = "output/ergm.RData")
+
+> set.seed(1)
+
+> Y = as_adjacency_matrix(g, sparse = F)
+
+> diag(Y) = NA
+
+> plotMyMatrix(Y, dimLabels = list(row = "perpetratore", 
++     col = "vittima"))
+
+> sbm1 = estimateSimpleSBM(Y, "bernoulli", dimLabels = "farmaco", 
++     estimOptions = list(verbosity = 1, plot = FALSE))
+-> Estimation for 1 groups
+-> Computation of eigen decomposition used for initalizations
+-> Pass 1
+-> Pass 2
+-> Pass 3
+
+> sbm1
+Fit of a Simple Stochastic Block Model -- bernoulli variant
+=====================================================================
+Dimension = ( 86 ) - ( 4 ) blocks.  No  edge covariate(s). No  node covariate(s). 
+=====================================================================
+* Useful fields 
+  $nbNodes, $modelName, $dimLabels, $nbBlocks, $nbCovariates, $nbDyads
+  $blockProp, $connectParam, $covarParam, $covarList, $covarEffect 
+  $nbNodesCovariates, $nodesCovariates, $nodesCovariatesParam 
+  $expectation, $indMemberships, $memberships 
+* R6 and S3 methods 
+  $rNetwork, $rMemberships, $rEdges, plot(obj), print(obj), coef(obj) 
+* Additional fields
+  $probMemberships, $loglik, $ICL, $storedModels, 
+* Additional methods 
+  predict, fitted, $setModel, $reorder 
+
+> sbm1$nbBlocks
+[1] 4
+
+> round(sbm1$blockProp, 3)
+[1] 0.024 0.297 0.557 0.122
+
+> round(sbm1$connectParam$mean, 3)
+      [,1]  [,2]  [,3]  [,4]
+[1,] 0.038 0.175 0.634 0.106
+[2,] 0.043 0.119 0.115 0.217
+[3,] 0.001 0.009 0.007 0.111
+[4,] 0.001 0.001 0.018 0.020
+
+> sbm1$storedModels
+  indexModel nbParams nbBlocks       ICL    loglik
+1          1        1        1 -1678.404 -1673.956
+2          2        5        2 -1501.910 -1481.889
+3          3       11        3 -1483.098 -1438.607
+4          4       19        4 -1467.507 -1389.650
+5          5       29        5 -1470.772 -1350.651
+6          6       41        6 -1498.408 -1327.126
+
+> png("output/fig_sbm_icl.png", width = 1200, height = 900, 
++     res = 220)
+
+> par(mar = c(4.2, 4.5, 1, 1))
+
+> plot(sbm1$storedModels$nbBlocks, sbm1$storedModels$ICL, 
++     type = "b", pch = 19, xlab = "numero di blocchi Q", ylab = "ICL")
+
+> abline(v = sbm1$nbBlocks, lty = 2, col = "red")
+
+> dev.off()
+pdf 
+  2 
+
+> png("output/fig_sbm_dati.png", width = 1300, height = 1200, 
++     res = 220)
+
+> print(plot(sbm1, type = "data"))
+
+> dev.off()
+pdf 
+  2 
+
+> png("output/fig_sbm_atteso.png", width = 1300, height = 1200, 
++     res = 220)
+
+> print(plot(sbm1, type = "expected"))
+
+> dev.off()
+pdf 
+  2 
+
+> png("output/fig_sbm_meso.png", width = 1300, height = 1200, 
++     res = 220)
+
+> print(plot(sbm1, type = "meso"))
+
+> dev.off()
+pdf 
+  2 
+
+> blocco = sbm1$memberships
+
+> table(blocco)
+blocco
+ 1  2  3  4 
+ 2 25 48 11 
+
+> k.out = degree(g, mode = "out")
+
+> k.in = degree(g, mode = "in")
+
+> for (q in 1:sbm1$nbBlocks) {
++     nomi = V(g)$nome[blocco == q]
++     ord = order(-(k.out + k.in)[blocco == q])
++     cat("Blocco", q, ":", paste(head(nomi[ord], 10), collapse = ", "), 
++         "\n")
++ }
+Blocco 1 : Rifampicin, Ketoconazole 
+Blocco 2 : Efavirenz, Ritonavir, Rifabutin, Fluconazole, Voriconazole, Cyclosporine, Verapamil, Atazanavir, Erythromycin, Indinavir 
+Blocco 3 : Dronedarone, Saquinavir, Sirolimus, Daclatasvir, Abemaciclib, Ticagrelor, Colchicine, Bosentan, Aliskiren, Fosamprenavir 
+Blocco 4 : Midazolam, Atorvastatin, Simvastatin, Digoxin, Ethinylestradiol, Rosuvastatin, Sildenafil, Metformin, Pravastatin, Glyburide 
+
+> colori.b = c("#C0392B", "#D68910", "#7F8C8D", "#2471A3", 
++     "#7D3C98", "#27AE60")
+
+> png("output/fig_sbm_rete.png", width = 1700, height = 1500, 
++     res = 220)
+
+> par(mar = c(0, 0, 0, 0))
+
+> plot(g, layout = layout_with_fr(g, niter = 2000), 
++     vertex.color = colori.b[blocco], vertex.frame.color = "white", 
++     vertex.size = 3 + 1.2 * sqrt(degree(g)), vertex.label = ifelse(degree(g) >= 
++         15, V(g)$nome, NA), vertex.label.cex = 0.7, vertex.label.color = "black", 
++     vertex.label.family = "sans", edge.arrow.size = 0.2, edge.color = "gray80")
+
+> legend("topleft", legend = paste("blocco", 1:sbm1$nbBlocks), 
++     pt.bg = colori.b[1:sbm1$nbBlocks], pch = 21, col = "white", 
++     pt.cex = 1.8, bty = "n")
+
+> dev.off()
+pdf 
+  2 
+
+> gruppo = factor(V(g)$gruppo, levels = c("J", "C", 
++     "L", "N", "Altro"))
+
+> table(blocco, gruppo)
+      gruppo
+blocco  J  C  L  N Altro
+     1  2  0  0  0     0
+     2 16  3  1  3     2
+     3 11 10 10  4    13
+     4  1  5  0  1     4
+
+> tapply(k.out, blocco, summary)
+$`1`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  30.00   33.75   37.50   37.50   41.25   45.00 
+
+$`2`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+   5.00    7.00    9.00   10.92   13.00   22.00 
+
+$`3`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  0.000   0.000   1.000   1.771   3.000   8.000 
+
+$`4`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+      0       0       1       1       1       5 
+
+
+> tapply(k.in, blocco, summary)
+$`1`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+    0.0     0.5     1.0     1.0     1.5     2.0 
+
+$`2`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+    0.0     1.0     3.0     3.8     6.0    10.0 
+
+$`3`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  0.000   3.000   5.000   4.688   6.000  10.000 
+
+$`4`
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+   5.00    6.00   11.00   11.09   14.00   24.00 
+
+
+> indice.fda = c(Midazolam = "substrato", Repaglinide = "substrato", 
++     Omeprazole = "substrato", Gemfibrozil = "inibitore", Fluconazole = "inibitore", 
++     Clarithromycin = "inibitore", Itraconazole = "inibitore", 
++     Erythromycin = "inibitore", Verapamil = "inibitore", Carbamazepine = "induttore", 
++     Phenytoin = "induttore", Rifampicin = "induttore")
+
+> caratterizza = function(g, cl, S = NULL, quanti = 5) {
++     nome = V(g)$nome
++     k.out = degree(g, mode = "out")
++     k.in = degree(g, mode = "in")
++     ends.g = ends(g, E(g), names = FALSE)
++     induz = E(g)$effetto == "riduzione AUC"
++     forte = E(g)$intensita == "forte"
++     out = lapply(sort(unique(cl)), function(q) {
++         dentro = which(cl == q)
++         ord = dentro[order(-(k.out + k.in)[dentro])]
++         da.q = ends.g[, 1] %in% dentro
++         a.q = ends.g[, 2] %in% dentro
++         sg = sort(table(V(g)$sottogruppo[dentro]), decreasing = TRUE)
++         gr = table(factor(V(g)$gruppo[dentro], levels = c("J", 
++             "C", "L", "N", "Altro")))
++         idx = nome[dentro][nome[dentro] %in% names(indice.fda)]
++         data.frame(gruppo = q, n = length(dentro), principali = paste(head(nome[ord], 
++             quanti), collapse = ", "), atc = paste(paste(names(gr)[gr > 
++             0], gr[gr > 0]), collapse = ", "), sottogruppi = paste(paste0(names(sg)[1:min(2, 
++             length(sg))], " (", sg[1:min(2, length(sg))], ")"), 
++             collapse = ", "), k.out = mean(k.out[dentro]), k.in = mean(k.in[dentro]), 
++             archi.out = sum(da.q), induz.out = if (sum(da.q)) 
++                 mean(induz[da.q])
++             else NA, forte.out = if (sum(da.q)) 
++                 mean(forte[da.q])
++             else NA, archi.in = sum(a.q), induz.in = if (sum(a.q)) 
++                 mean(induz[a.q])
++             else NA, interni = sum(da.q & a.q), indice = paste(idx, 
++                 collapse = ", "), studi.perp = if (is.null(S)) 
++                 NA
++             else mean(rowSums(S)[dentro]), studi.vitt = if (is.null(S)) 
++                 NA
++             else mean(colSums(S)[dentro]), stringsAsFactors = FALSE)
++     })
++     do.call(rbind, out)
++ }
+
+> coppie.studiate = function(g, studi) {
++     id = V(g)$name
++     s = studi[studi$perpetratore %in% id & studi$vittima %in% 
++         id, ]
++     S = matrix(0, length(id), length(id), dimnames = list(id, 
++         id))
++     S[cbind(s$perpetratore, s$vittima)] = 1
++     S
++ }
+
+> S = coppie.studiate(g, studi)
+
+> car.sbm = caratterizza(g, blocco, S)
+
+> car.sbm
+  gruppo  n                                                      principali
+1      1  2                                        Rifampicin, Ketoconazole
+2      2 25      Efavirenz, Ritonavir, Rifabutin, Fluconazole, Voriconazole
+3      3 48    Dronedarone, Saquinavir, Sirolimus, Daclatasvir, Abemaciclib
+4      4 11 Midazolam, Atorvastatin, Simvastatin, Digoxin, Ethinylestradiol
+                              atc       sottogruppi     k.out     k.in
+1                             J 2  J02 (1), J04 (1) 37.500000  1.00000
+2    J 16, C 3, L 1, N 3, Altro 2  J05 (8), J02 (5) 10.920000  3.80000
+3 J 11, C 10, L 10, N 4, Altro 13 J05 (10), L01 (8)  1.770833  4.68750
+4          J 1, C 5, N 1, Altro 4  C10 (4), A10 (2)  1.000000 11.09091
+  archi.out induz.out  forte.out archi.in  induz.in interni
+1        75 0.5866667 0.37333333        2 0.5000000       0
+2       273 0.3040293 0.09523810       95 0.4736842      74
+3        85 0.2941176 0.03529412      225 0.3555556      14
+4        11 0.5454545 0.00000000      122 0.2622951       2
+                                                                                                                 indice
+1                                                                                                            Rifampicin
+2 Fluconazole, Verapamil, Clarithromycin, Erythromycin, Omeprazole, Carbamazepine, Itraconazole, Phenytoin, Gemfibrozil
+3                                                                                                           Repaglinide
+4                                                                                                             Midazolam
+  studi.perp studi.vitt
+1  40.500000    2.00000
+2  14.560000    7.00000
+3   3.645833    6.37500
+4   5.363636   17.63636
+
+> sapply(c(Rifampicin = "Rifampicin", Ketoconazole = "Ketoconazole"), 
++     function(x) table(factor(E(g)[.from(which(V(g)$nome == x))]$effetto, 
++         levels = c("aumento AUC", "riduzione AUC"))))
+              Rifampicin Ketoconazole
+aumento AUC            2           29
+riduzione AUC         43            1
+
+> el = as_edgelist(g, names = FALSE)
+
+> archi.sbm = table(perpetratore = factor(blocco[el[, 
++     1]], levels = 1:sbm1$nbBlocks), vittima = factor(blocco[el[, 
++     2]], levels = 1:sbm1$nbBlocks))
+
+> archi.sbm
+            vittima
+perpetratore   1   2   3   4
+           1   0   9  64   2
+           2   2  74 138  59
+           3   0  12  14  59
+           4   0   0   9   2
+
+> save(sbm1, blocco, car.sbm, archi.sbm, file = "output/sbm.RData")
+
+> set.seed(1)
+
+> Y = as_adjacency_matrix(g, sparse = F)
+
+> net = network(Y, directed = TRUE)
+
+> nome = V(g)$nome
+
+> k.out = degree(g, mode = "out")
+
+> k.in = degree(g, mode = "in")
+
+> mod2 = ergmm(net ~ euclidean(d = 2), verbose = FALSE, 
++     seed = 2)
+
+> summary(mod2)
+
+==========================
+Summary of model fit
+==========================
+
+Formula:   net ~ euclidean(d = 2)
+Attribute: edges
+Model:     Bernoulli 
+MCMC sample of size 4000, draws are 10 iterations apart, after burnin of 10000 iterations.
+Covariate coefficients posterior means:
+            Estimate    2.5%  97.5% 2*min(Pr(>0),Pr(<0))    
+(Intercept)  -0.8241 -1.0321 -0.623            < 2.2e-16 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Overall BIC:        3388.272 
+Likelihood BIC:     2978.328 
+Latent space/clustering BIC:     409.9437 
+
+Covariate coefficients MKL:
+             Estimate
+(Intercept) -1.638791
+
+
+
+> png("output/fig_dlsm_mcmc_%d.png", width = 1600, height = 1400, 
++     res = 200)
+
+> mcmc.diagnostics(mod2)
+Chain 1 
+Lag 0 
+               lpY      beta.1       Z.1.1       Z.1.2
+lpY     1.00000000  0.32523521 -0.03145163 -0.11868050
+beta.1  0.32523521  1.00000000 -0.07237288 -0.11231311
+Z.1.1  -0.03145163 -0.07237288  1.00000000  0.09732044
+Z.1.2  -0.11868050 -0.11231311  0.09732044  1.00000000
+
+Lag 10 
+               lpY      beta.1       Z.1.1       Z.1.2
+lpY     0.41659210  0.27063521 -0.04259492 -0.09804791
+beta.1  0.25113153  0.27305400 -0.02413576 -0.05476384
+Z.1.1  -0.03042545 -0.03170498  0.44295198  0.06263234
+Z.1.2  -0.11252539 -0.06333349  0.07546210  0.53683160
+
+[[1]]
+
+Quantile (q) = 0.025
+Accuracy (r) = +/- 0.0125
+Probability (s) = 0.95 
+                                              
+        Burn-in  Total Lower bound  Dependence
+        (M)      (N)   (Nmin)       factor (I)
+ lpY    40       7800  600          13.0      
+ beta.1 30       7170  600          12.0      
+ Z.1.1  40       8480  600          14.1      
+ Z.1.2  60       10300 600          17.2      
+
+
+
+> dev.off()
+pdf 
+  2 
+
+> mod3 = ergmm(net ~ euclidean(d = 3), verbose = FALSE, 
++     seed = 2)
+
+> bic.dlsm = c(d2 = bic.ergmm(mod2)$overall, d3 = bic.ergmm(mod3)$overall)
+
+> bic.dlsm
+      d2       d3 
+3388.272 3519.811 
+
+> Z2 = mod2$mkl$Z
+
+> D = as.matrix(dist(Z2))
+
+> vicinanza = function(quali) {
++     dentro = D[quali, quali]
++     fuori = D[quali, !quali]
++     c(n = sum(quali), dentro = mean(dentro[upper.tri(dentro)]), 
++         verso.altri = mean(fuori))
++ }
+
+> gruppi.vic = list(`antiretrovirali (J05)` = V(g)$sottogruppo == 
++     "J05", `antimicotici azolici (J02)` = V(g)$sottogruppo == 
++     "J02", `statine e ipolipemizzanti (C10)` = V(g)$sottogruppo == 
++     "C10")
+
+> vic = t(sapply(gruppi.vic, vicinanza))
+
+> round(vic, 2)
+                                 n dentro verso.altri
+antiretrovirali (J05)           19   0.77        1.35
+antimicotici azolici (J02)       6   0.74        1.04
+statine e ipolipemizzanti (C10)  8   1.36        1.35
+
+> mean(D[upper.tri(D)])
+[1] 1.275023
+
+> rit = which(nome == "Ritonavir")
+
+> ket = which(nome == "Ketoconazole")
+
+> vicini.rit = nome[D[rit, ] < 0.25]
+
+> vicini.ket = nome[D[ket, ] < 0.2]
+
+> vicini.rit
+ [1] "Voriconazole"     "Efavirenz"        "Clarithromycin"   "Indinavir"       
+ [5] "Ritonavir"        "Saquinavir"       "Etravirine"       "Nelfinavir"      
+ [9] "Nevirapine"       "Omeprazole"       "Rifabutin"        "Atazanavir"      
+[13] "Posaconazole"     "Ethinylestradiol"
+
+> vicini.ket
+[1] "Isavuconazole" "Cyclosporine"  "Ketoconazole"  "Sirolimus"    
+[5] "Erythromycin"  "Midazolam"    
+
+> singoli = c("Rifampicin", "Fluconazole", "Itraconazole", 
++     "Verapamil", "Diltiazem", "Dronedarone", "Digoxin", "Simvastatin", 
++     "Atorvastatin", "Rosuvastatin", "Carbamazepine", "Phenytoin", 
++     "St. John's Wort", "Gemfibrozil", "Repaglinide", "Metformin", 
++     "Raltegravir")
+
+> disegna.spazio = function(Z, file, titolo, gruppi = list()) {
++     png(file, width = 1700, height = 1500, res = 220)
++     par(mar = c(0.5, 0.5, 2, 0.5))
++     plot(Z, type = "n", asp = 1, axes = FALSE, xlab = "", ylab = "", 
++         main = titolo)
++     el = as_edgelist(g, names = FALSE)
++     arrows(Z[el[, 1], 1], Z[el[, 1], 2], Z[el[, 2], 1], Z[el[, 
++         2], 2], length = 0.04, col = rgb(0, 0, 0, 0.07))
++     for (gr in gruppi) {
++         centro = colMeans(Z[gr$chi, , drop = FALSE])
++         symbols(centro[1], centro[2], circles = gr$raggio, inches = FALSE, 
++             add = TRUE, fg = "gray30", lty = 2)
++         text(centro[1] + 1.3 * gr$raggio * cospi(gr$angolo/180), 
++             centro[2] + 1.3 * gr$raggio * sinpi(gr$angolo/180), 
++             gr$testo, cex = 1, font = 2, col = "gray20")
++     }
++     points(Z, pch = 21, bg = colori[V(g)$gruppo], col = "white", 
++         cex = 0.7 + 0.35 * sqrt(k.out + k.in))
++     qui = nome %in% singoli
++     text(Z[qui, ], nome[qui], cex = 0.55, pos = 3, offset = 0.35)
++     legend("bottomleft", legend = etichette[names(colori)], pt.bg = colori, 
++         pch = 21, col = "white", pt.cex = 1.5, bty = "n", cex = 0.7)
++     dev.off()
++ }
+
+> disegna.spazio(Z2, "output/fig_dlsm_spazio.png", "DLSM, d = 2", 
++     gruppi = list(list(chi = nome %in% vicini.rit, raggio = 0.22, 
++         testo = "A", angolo = 135), list(chi = nome %in% vicini.ket, 
++         raggio = 0.15, testo = "B", angolo = 180)))
+pdf 
+  2 
+
+> gruppo = factor(V(g)$gruppo)
+
+> fnc = function(ig) c(reciprocita = reciprocity(ig), 
++     transitivita = transitivity(ig), sd.in = sd(degree(ig, mode = "in")), 
++     sd.out = sd(degree(ig, mode = "out")), assortativita = assortativity_nominal(ig, 
++         gruppo, directed = TRUE), max.out = max(degree(ig, mode = "out")))
+
+> oss = fnc(g)
+
+> pval = function(sim, obs) ifelse(obs >= mean(sim), 
++     mean(sim >= obs), mean(sim <= obs))
+
+> confronto = function(sim) data.frame(osservato = round(oss, 
++     3), media.sim = round(colMeans(sim), 3), p.value = sapply(seq_along(oss), 
++     function(j) pval(sim[, j], oss[j])))
+
+> simula = function(m, B = 500) {
++     set.seed(1)
++     sim = simulate(m, nsim = B)
++     lapply(sim$networks, function(x) graph_from_adjacency_matrix(as.matrix.network(x), 
++         mode = "directed"))
++ }
+
+> sim2 = simula(mod2)
+
+> gof2 = t(sapply(sim2, fnc))
+
+> confronto(gof2)
+              osservato media.sim p.value
+reciprocita       0.108     0.118   0.340
+transitivita      0.131     0.166   0.008
+sd.in             3.816     2.690   0.000
+sd.out            7.286     2.697   0.000
+assortativita     0.126     0.043   0.000
+max.out          45.000    12.504   0.000
+
+> rif = which(nome == "Rifampicin")
+
+> c(oss.out = k.out[rif], oss.in = k.in[rif], sim.out = mean(sapply(sim2, 
++     function(x) degree(x, rif, mode = "out"))), sim.in = mean(sapply(sim2, 
++     function(x) degree(x, rif, mode = "in"))))
+oss.out.DB01045  oss.in.DB01045         sim.out          sim.in 
+         45.000           0.000           7.166           7.378 
+
+> save(mod2, mod3, bic.dlsm, gof2, vic, vicini.rit, 
++     vicini.ket, oss, file = "output/dlsm.RData")
+
+> id = V(g)$name
+
+> nome = V(g)$nome
+
+> gruppo = V(g)$gruppo
+
+> n = vcount(g)
+
+> Y = as_adjacency_matrix(g, sparse = F)[id, id]
+
+> s = studi[studi$perpetratore %in% id & studi$vittima %in% 
++     id, ]
+
+> S = matrix(0, n, n, dimnames = list(id, id))
+
+> S[cbind(s$perpetratore, s$vittima)] = 1
+
+> all(Y <= S)
+[1] TRUE
+
+> fuori = row(Y) != col(Y)
+
+> c(coppie = n * (n - 1), studiate = sum(S), quota = mean(S[fuori]))
+      coppie     studiate        quota 
+7.310000e+03 6.790000e+02 9.288646e-02 
+
+> sum(Y)/sum(S)
+[1] 0.6539028
+
+> zeri = Y == 0 & fuori
+
+> c(zeri = sum(zeri), studiati = sum(zeri & S == 1), 
++     non.studiati = sum(zeri & S == 0))
+        zeri     studiati non.studiati 
+        6866          235         6631 
+
+> mean(S[zeri] == 0)
+[1] 0.9657734
+
+> sup = upper.tri(S)
+
+> table(versi.studiati = (S + t(S))[sup])
+versi.studiati
+   0    1    2 
+3085  461  109 
+
+> asim = Y == 1 & t(Y) == 0
+
+> c(archi.asimmetrici = sum(asim), inverso.studiato = sum(asim & 
++     t(S) == 1), inverso.mai.studiato = sum(asim & t(S) == 0))
+   archi.asimmetrici     inverso.studiato inverso.mai.studiato 
+                 396                   54                  342 
+
+> entrambi = S == 1 & t(S) == 1
+
+> rec = c(tutte = reciprocity(g), studiate.nei.due.versi = sum(Y * 
++     t(Y))/sum(Y * entrambi))
+
+> rec
+                 tutte studiate.nei.due.versi 
+             0.1081081              0.4705882 
+
+> stesso = outer(gruppo, gruppo, "==")
+
+> omof = c(studiate.stesso = mean(S[stesso & fuori]), 
++     studiate.diverso = mean(S[!stesso & fuori]), rilevanti.stesso = mean(Y[stesso & 
++         S == 1]), rilevanti.diverso = mean(Y[!stesso & S == 1]))
+
+> round(omof, 3)
+  studiate.stesso  studiate.diverso  rilevanti.stesso rilevanti.diverso 
+            0.160             0.073             0.593             0.694 
+
+> JJ = outer(gruppo == "J", gruppo == "J")
+
+> c(studiate.JJ = mean(S[JJ & fuori]), rilevanti.JJ = mean(Y[JJ & 
++     S == 1]))
+ studiate.JJ rilevanti.JJ 
+   0.2057471    0.6424581 
+
+> st.out = rowSums(S)
+
+> st.in = colSums(S)
+
+> k.out = rowSums(Y)
+
+> k.in = colSums(Y)
+
+> cor.studi = c(out = cor(st.out, k.out), in. = cor(st.in, 
++     k.in))
+
+> cor.studi
+      out       in. 
+0.9549238 0.8347495 
+
+> perp = data.frame(nome, gruppo, studi = st.out, archi = k.out, 
++     resa = round(k.out/st.out, 2))[order(-st.out), ]
+
+> vitt = data.frame(nome, gruppo, studi = st.in, archi = k.in, 
++     resa = round(k.in/st.in, 2))[order(-st.in), ]
+
+> head(perp, 10)
+                  nome gruppo studi archi resa
+DB01045     Rifampicin      J    47    45 0.96
+DB01026   Ketoconazole      J    34    30 0.88
+DB00625      Efavirenz      J    28    22 0.79
+DB00196    Fluconazole      J    27    20 0.74
+DB00503      Ritonavir      J    21    19 0.90
+DB00615      Rifabutin      J    18    13 0.72
+DB00661      Verapamil      C    17    16 0.94
+DB01211 Clarithromycin      J    17    12 0.71
+DB00199   Erythromycin      J    17    15 0.88
+DB00091   Cyclosporine      L    16    15 0.94
+
+> head(vitt, 10)
+                    nome gruppo studi archi resa
+DB00977 Ethinylestradiol  Altro    34    13 0.38
+DB00390          Digoxin      C    30    13 0.43
+DB00683        Midazolam      N    29    24 0.83
+DB01076     Atorvastatin      C    23    15 0.65
+DB00625        Efavirenz      J    18     4 0.22
+DB00641      Simvastatin      C    18    16 0.89
+DB00224        Indinavir      J    17     9 0.53
+DB00717   Norethisterone  Altro    16     5 0.31
+DB00503        Ritonavir      J    14     4 0.29
+DB00333        Methadone      N    14     5 0.36
+
+> c(perp10 = sum(head(perp$studi, 10))/sum(S), vitt10 = sum(head(vitt$studi, 
++     10))/sum(S))
+   perp10    vitt10 
+0.3564065 0.3136966 
+
+> resa.perp = tapply(s$rilevante, gruppo[match(s$perpetratore, 
++     id)], mean)
+
+> resa.vitt = tapply(s$rilevante, gruppo[match(s$vittima, 
++     id)], mean)
+
+> round(rbind(perpetratore = resa.perp, vittima = resa.vitt), 
++     2)
+             Altro    C    J    L    N
+perpetratore  0.43 0.54 0.72 0.75 0.73
+vittima       0.60 0.66 0.61 0.88 0.68
+
+> tipo.indice = ifelse(nome %in% names(indice.fda), 
++     indice.fda[nome], "no")
+
+> table(tipo.indice)
+tipo.indice
+induttore inibitore        no substrato 
+        3         6        74         3 
+
+> ind.perp = tipo.indice %in% c("inibitore", "induttore")
+
+> c(farmaci = sum(ind.perp), quota.archi.uscenti = sum(k.out[ind.perp])/sum(Y), 
++     quota.studi = sum(st.out[ind.perp])/sum(S))
+            farmaci quota.archi.uscenti         quota.studi 
+          9.0000000           0.3153153           0.2385862 
+
+> png("output/fig_studi_gradi.png", width = 2400, height = 1050, 
++     res = 220)
+
+> par(mfrow = c(1, 2), mar = c(4.2, 4.2, 2.2, 1))
+
+> etich = function(x, y, quali) text(x[quali], y[quali], 
++     nome[quali], cex = 0.62, pos = ifelse(x[quali] > 0.7 * max(x), 
++         2, 4))
+
+> plot(st.out, k.out, pch = 21, bg = colori[gruppo], 
++     col = "white", cex = 1.4, xlab = "studi come perpetratore", 
++     ylab = "grado uscente (effetti rilevanti)", main = paste0("Perpetratori (correlazione ", 
++         round(cor.studi[1], 2), ")"))
+
+> abline(0, 1, lty = 2, col = "gray50")
+
+> etich(st.out, k.out, order(-st.out)[1:6])
+
+> plot(st.in, k.in, pch = 21, bg = colori[gruppo], col = "white", 
++     cex = 1.4, xlab = "studi come vittima", ylab = "grado entrante (effetti rilevanti)", 
++     main = paste0("Vittime (correlazione ", round(cor.studi[2], 
++         2), ")"))
+
+> abline(0, 1, lty = 2, col = "gray50")
+
+> etich(st.in, k.in, order(-st.in)[1:6])
+
+> legend("topleft", legend = names(colori), pt.bg = colori, 
++     pch = 21, col = "white", pt.cex = 1.4, bty = "n", cex = 0.8)
+
+> dev.off()
+pdf 
+  2 
+
+> save(S, s, rec, omof, cor.studi, perp, vitt, resa.perp, 
++     resa.vitt, tipo.indice, file = "output/disegno.RData")

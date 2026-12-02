@@ -1,0 +1,22 @@
+# dati di terzi da scaricare (vedi README) e rete che se ne ricava
+dati/PK-DDI_DB.xlsx
+dati/WHO_ATC-DDD_2026-04-25.csv
+dati/nodi.csv
+dati/archi.csv
+dati/rete_pkddi.RData
+
+# risultati intermedi ricreati dagli script
+output/*.RData
+
+# file di R e LaTeX
+Rplots.pdf
+.Rhistory
+.RData
+.Rproj.user/
+slide/latex/*.aux
+slide/latex/*.log
+slide/latex/*.nav
+slide/latex/*.out
+slide/latex/*.snm
+slide/latex/*.toc
+slide/latex/main.pdf
