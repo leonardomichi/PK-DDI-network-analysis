@@ -1,2 +1,2 @@
-# Il sorgente delle slide non conta nelle statistiche dei linguaggi: il progetto è in R
-slide/** linguist-documentation
+# Il sorgente LaTeX delle slide non conta nelle statistiche dei linguaggi: il progetto è in R
+*.tex linguist-detectable=false
